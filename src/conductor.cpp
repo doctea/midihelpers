@@ -3,7 +3,43 @@
 // Include this in exactly one translation unit per project.
 #include "conductor.h"
 
+#if defined(ENABLE_PARAMETERS) && defined(ENABLE_SCALES)
+    #include "harmony_walk_parameter.h"
+    #include "parameter_list.h"
+#endif
+
 Conductor *conductor = nullptr;  // defined here, declared extern in conductor.h
+
+#if defined(ENABLE_PARAMETERS) && defined(ENABLE_SCALES)
+Conductor::Conductor() {
+    #ifdef ENABLE_STORAGE
+        this->set_path_segment("Conductor");
+    #endif
+    #ifdef ENABLE_SCALES
+        set_global_scale_identity_target(&this->global_scale_identity);
+        set_global_chord_identity_target(&this->global_chord_identity);
+    #endif
+    harmony_parameters = new ParameterList();
+    harmony_parameters->add(new HarmonyWalkParameter(this));
+    harmony_parameters->add(new ConductorRootNoteParameter(this));
+    harmony_parameters->add(new ConductorModeParameter(this));
+    harmony_parameters->add(new ConductorChordTypeParameter(this));
+}
+#endif
+
+#if defined(ENABLE_PARAMETERS) && defined(ENABLE_SCALES)
+ParameterList *Conductor::get_parameters() {
+    return harmony_parameters;
+}
+
+#if defined(ENABLE_STORAGE)
+void Conductor::register_harmony_parameters_as_children() {
+    if (harmony_parameters == nullptr) return;
+    for (FloatParameter *parameter : *harmony_parameters)
+        register_child(parameter);
+}
+#endif
+#endif
 
 // Defines Conductor::create_menu_items().
 // Kept in a separate translation unit so that the menu headers (which have
@@ -13,6 +49,7 @@ Conductor *conductor = nullptr;  // defined here, declared extern in conductor.h
 
 // Menu prerequisites — order matters
 #include "menu.h"
+#include "submenuitem.h"
 #include "submenuitem_bar.h"
 #include "menuitems_action.h"
 #include "mymenu/menu_bpm.h"
@@ -20,6 +57,9 @@ Conductor *conductor = nullptr;  // defined here, declared extern in conductor.h
 #ifdef ENABLE_SCALES
     #include "mymenu/menuitems_scale.h"
     #include "mymenu/menuitems_harmony.h"
+#endif
+#if defined(ENABLE_PARAMETERS) && defined(ENABLE_SCALES)
+    #include "mymenu_items/ParameterMenuItems_lowmemory.h"
 #endif
 
 // Now include the conductor types (all menu types already defined above)
@@ -96,6 +136,23 @@ void Conductor::make_menu_items(Menu *menu, conductor_menu_options_t options) {
                 &conductor->global_quantise_mode,
                 &conductor->global_chord_identity
             ));
+            
+            menu->add(new HarmonyWalkControl(
+                "Harmony walk",
+                [](int index) {
+                    int8_t root;
+                    scale_index_t scale;
+                    if (harmony_walk_get(index, root, scale))
+                        conductor->set_scale_identity(root, scale);
+                },
+                []() -> int { return harmony_walk_find_index(conductor->get_scale_root(), conductor->get_scale_type()); }
+            ));
+
+            #if defined(ENABLE_PARAMETERS)
+                if (harmony_parameters != nullptr)
+                    create_low_memory_parameter_controls("Harmony Parameters", harmony_parameters);
+            #endif
+
         #endif
     #endif
 }

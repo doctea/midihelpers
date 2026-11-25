@@ -21,6 +21,8 @@ namespace CHORD {
         NONE     =  8;
 }
 
+    #define NUMBER_CHORDS 9
+
 class chord_identity_t {
 public:
     CHORD::Type type      = CHORD::TRIAD;

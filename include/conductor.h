@@ -38,13 +38,26 @@
     };
 #endif
 
+#if defined(ENABLE_PARAMETERS) && defined(ENABLE_SCALES)
+    class FloatParameter;
+    class ParameterList;
+#endif
+
 class Conductor
     #ifdef ENABLE_STORAGE
         : public SHDynamic<0, 10>
     #endif
 {
+#if defined(ENABLE_PARAMETERS) && defined(ENABLE_SCALES)
+private:
+    ParameterList *harmony_parameters = nullptr;
+#endif
+
 public:
     // ── Construction ────────────────────────────────────────────────────────
+#if defined(ENABLE_PARAMETERS) && defined(ENABLE_SCALES)
+    Conductor();
+#else
     Conductor() {
         #ifdef ENABLE_STORAGE
             this->set_path_segment("Conductor");
@@ -54,6 +67,14 @@ public:
             set_global_chord_identity_target(&this->global_chord_identity);
         #endif
     }
+#endif
+
+    #if defined(ENABLE_PARAMETERS) && defined(ENABLE_SCALES)
+        ParameterList *get_parameters();
+    #endif
+    #if defined(ENABLE_PARAMETERS) && defined(ENABLE_SCALES) && defined(ENABLE_STORAGE)
+        void register_harmony_parameters_as_children();
+    #endif
 
     // ── Harmony-change notification ────────────────────────────────────────
     #ifdef ENABLE_SCALES
@@ -132,6 +153,12 @@ public:
         void          set_scale_type(scale_index_t t) { if (global_scale_identity.scale_number == t) return; global_scale_identity.scale_number = t; notify_harmony_changed(); }
 
         const scale_identity_t& get_scale_identity() const { return global_scale_identity; }
+        void set_scale_identity(int8_t root, scale_index_t type) {
+            if (global_scale_identity.root_note == root && global_scale_identity.scale_number == type) return;
+            global_scale_identity.root_note = root;
+            global_scale_identity.scale_number = type;
+            notify_harmony_changed();
+        }
 
         quantise_mode_t get_global_quantise_mode() const { return global_quantise_mode; }
         void set_global_quantise_mode(quantise_mode_t mode) { if (global_quantise_mode == mode) return; global_quantise_mode = mode; notify_harmony_changed(); }
@@ -194,6 +221,10 @@ public:
         void setup_saveable_settings() override {
             if (saveable_settings_setup) return;
             saveable_settings_setup = true;
+
+            #if defined(ENABLE_PARAMETERS) && defined(ENABLE_SCALES) && defined(ENABLE_STORAGE)
+                register_harmony_parameters_as_children();
+            #endif
 
             // BPM — project scope
             register_setting(

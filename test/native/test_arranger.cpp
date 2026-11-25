@@ -729,11 +729,101 @@ void test_bar_counting_in_3_4() {
     TEST_ASSERT_EQUAL_INT(0, a.current_bar);
 }
 
+void test_grid_second_round_trip() {
+    Arranger a;
+    a.setup_saveable_settings();
+    a.song_sections[3].grid[1]        = chord_identity_t{ CHORD::SEVENTH, 5, 2 };
+    a.song_sections[3].grid_second[1] = chord_identity_t{ CHORD::SUS4, 4, 1 };
+    a.song_sections[3].grid_second[7] = chord_identity_t{ CHORD::TRIAD, 2, 0 };
+
+    int i1 = a.find_setting_index("section_3_grid");
+    int i2 = a.find_setting_index("section_3_grid2");
+    TEST_ASSERT_TRUE(i1 >= 0);
+    TEST_ASSERT_TRUE(i2 >= 0);
+
+    char line1[SL_MAX_LINE], line2[SL_MAX_LINE];
+    strcpy(line1, strchr(a.settings[i1].setting->get_line(), '=') + 1);
+    strcpy(line2, strchr(a.settings[i2].setting->get_line(), '=') + 1);
+
+    Arranger b;
+    b.setup_saveable_settings();
+    TEST_ASSERT_TRUE(b.settings[i1].setting->parse_key_value("section_3_grid", line1));
+    TEST_ASSERT_TRUE(b.settings[i2].setting->parse_key_value("section_3_grid2", line2));
+
+    for (int c = 0; c < CHORDS_PER_SECTION; c++) {
+        TEST_ASSERT_FALSE(a.song_sections[3].grid[c].diff(b.song_sections[3].grid[c]));
+        TEST_ASSERT_FALSE(a.song_sections[3].grid_second[c].diff(b.song_sections[3].grid_second[c]));
+    }
+    TEST_ASSERT_EQUAL_INT(4, b.song_sections[3].grid_second[1].degree);
+    TEST_ASSERT_EQUAL_INT(CHORD::SUS4, b.song_sections[3].grid_second[1].type);
+    TEST_ASSERT_EQUAL_INT(5, b.song_sections[3].grid[1].degree);
+}
+
 // ── Entry point ────────────────────────────────────────────────────────
+
+void test_phrase_section_waits_for_boundary_and_overrides_playlist() {
+    Arranger a;
+    a.setup_saveable_settings();
+    a.playlist.entries[0] = { 0, 1, 0 };
+    a.song_sections[2].time_signature = { 3, 4 };
+    a.set_playback_mode(Arranger::LOOP_PLAYLIST);
+    a.on_restart();
+    tick_one_bar(&a);
+    TEST_ASSERT_TRUE(a.queue_phrase_section(2));
+    tick_one_bar(&a);
+    a.on_end_phrase(0);
+    TEST_ASSERT_EQUAL_INT(0, a.current_section);
+    a.on_phrase(1);
+    a.on_bar(0);
+    TEST_ASSERT_EQUAL_INT(2, a.current_section);
+    TEST_ASSERT_TRUE(a.is_section_mode());
+    TEST_ASSERT_EQUAL_INT(0, a.current_bar);
+    TEST_ASSERT_EQUAL_UINT8(3, current_time_signature.numerator);
+    TEST_ASSERT_EQUAL_UINT32(ticks, ts_phase_offset);
+}
+
+void test_phrase_section_cadence_and_cancellation() {
+    Arranger a;
+    a.setup_saveable_settings();
+    a.set_progression_cadence(Arranger::PROGRESSION_PER_PHRASE);
+    a.on_restart();
+    TEST_ASSERT_FALSE(a.queue_phrase_section(NUM_SONG_SECTIONS));
+    TEST_ASSERT_TRUE(a.queue_phrase_section(1));
+    a.cancel_phrase_section();
+    a.on_phrase(1);
+    TEST_ASSERT_EQUAL_INT(0, a.current_section);
+    TEST_ASSERT_TRUE(a.queue_phrase_section(1));
+    a.on_phrase(2);
+    a.on_bar(0);
+    TEST_ASSERT_EQUAL_INT(1, a.current_section);
+    TEST_ASSERT_EQUAL_INT(0, a.current_bar);
+    TEST_ASSERT_TRUE(a.queue_phrase_section(2));
+    a.on_restart();
+    a.on_phrase(3);
+    TEST_ASSERT_EQUAL_INT(0, a.current_section);
+    TEST_ASSERT_TRUE(a.queue_phrase_section(2));
+    a.on_after_load();
+    a.on_phrase(4);
+    TEST_ASSERT_EQUAL_INT(0, a.current_section);
+    a.queue_jump(3, 4);
+    TEST_ASSERT_TRUE(a.queue_phrase_section(2));
+    a.set_enabled(false);
+    a.on_phrase(5);
+    TEST_ASSERT_EQUAL_INT(0, a.current_section);
+    a.set_enabled(true);
+    a.on_phrase(6);
+    a.on_bar(0);
+    TEST_ASSERT_EQUAL_INT(2, a.current_section);
+    TEST_ASSERT_EQUAL_INT(0, a.current_bar);
+    TEST_ASSERT_EQUAL_INT(-1, a.pending_jump_section);
+    TEST_ASSERT_EQUAL_INT(-1, a.pending_jump_bar);
+}
 
 int main(int /*argc*/, char** /*argv*/) {
     UNITY_BEGIN();
     RUN_TEST(test_on_restart_initial_state);
+    RUN_TEST(test_phrase_section_waits_for_boundary_and_overrides_playlist);
+    RUN_TEST(test_phrase_section_cadence_and_cancellation);
     RUN_TEST(test_first_bar_after_restart_is_zero);
     RUN_TEST(test_basic_bar_advance);
     RUN_TEST(test_advance_bar_false_stays_at_zero);
@@ -768,5 +858,6 @@ int main(int /*argc*/, char** /*argv*/) {
     RUN_TEST(test_time_sig_sequence_4_4_to_3_4_to_5_4);
     RUN_TEST(test_ts_phase_offset_reset_on_section_change);
     RUN_TEST(test_bar_counting_in_3_4);
+    RUN_TEST(test_grid_second_round_trip);
     return UNITY_END();
 }

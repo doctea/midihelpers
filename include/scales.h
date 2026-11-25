@@ -83,6 +83,21 @@ typedef int8_t scale_index_t;
 #define SCALE_FIRST SCALE_MAJOR
 #define SCALE_GLOBAL (-1)
 
+// Scale types ordered so each step moves exactly one non-root note by a semitone (non-wrapping).
+extern const scale_index_t scale_smooth_order[];
+extern const size_t NUMBER_SCALE_SMOOTH_ORDER;
+
+// Scale type to show at a menu position; smooth order when SCALE_SELECTOR_SMOOTH_ORDER is defined.
+scale_index_t get_scale_for_selector_position(size_t position);
+
+// Cycle through every root x scale combination, each step moving one note by a semitone.
+#define HARMONY_WALK_LENGTH 420
+
+bool harmony_walk_get(int index, int8_t &root, scale_index_t &scale);
+// Returns -1 if the combination isn't on the walk.
+int harmony_walk_find_index(int8_t root, scale_index_t scale);
+const char *harmony_walk_get_label(int index);
+
 #define PITCHES_PER_CHORD 4
 #define MAXIMUM_INVERSIONS  PITCHES_PER_CHORD
 struct chord_t {

@@ -18,6 +18,14 @@ Helpers for some MIDI stuff common to my [usb_midi_clocker](https://github.com/d
 - Defines for GM drum note numbers
 - For RP2040 boards, set up MIDI USB with TinyUSB
 
+# Harmony walk
+
+The Conductor Harmony page includes a Harmony walk control that cycles through all 420 root and scale combinations. Each adjacent step, including the wraparound, moves one note by one semitone. Root and scale change together.
+
+Define `SCALE_SELECTOR_SMOOTH_ORDER` to order the ordinary scale selector so adjacent modes differ by one semitone while keeping the root fixed. This is off by default and does not change scale IDs.
+
+Nexus6 exposes Conductor's Harmony walk, root note, mode, and chord type as modulatable parameters in the Harmony page's low-memory parameter controls. Each parameter follows external edits to its value; mode uses the active scale-selector ordering. With storage enabled, modulation slots and ranges are scene settings, while the Conductor's root, mode, and chord remain project settings. Per-scene harmony itself is not implemented.
+
 # Requirements
 
 - [vortigont/LinkedList](https://github.com/vortigont/LinkedList) library

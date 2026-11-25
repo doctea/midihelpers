@@ -40,7 +40,7 @@ const scale_t* scales[] = {
 	make_scale_t_from_pattern(scale_patterns[2], "Phrygian.b4", 2),
 	make_scale_t_from_pattern(scale_patterns[2], "Lydian.b3", 3),
 	make_scale_t_from_pattern(scale_patterns[2], "Mixolydian.b2", 4),
-	make_scale_t_from_pattern(scale_patterns[2], "Lydian.#2", 5),
+	make_scale_t_from_pattern(scale_patterns[2], "Lydian.Aug.#2", 5),
 	make_scale_t_from_pattern(scale_patterns[2], "Locrian.bb7", 6),
 
 	make_scale_t_from_pattern(scale_patterns[3], "Harm. Minor", 0),
@@ -48,7 +48,7 @@ const scale_t* scales[] = {
 	make_scale_t_from_pattern(scale_patterns[3], "Ionian.#5", 2),
 	make_scale_t_from_pattern(scale_patterns[3], "Dorian.#4", 3),
 	make_scale_t_from_pattern(scale_patterns[3], "Phrygian dom", 4),
-	make_scale_t_from_pattern(scale_patterns[3], "Lydian.Aug.#2", 5),
+	make_scale_t_from_pattern(scale_patterns[3], "Lydian.#2", 5),
 	make_scale_t_from_pattern(scale_patterns[3], "Superlocrian.bb7", 6),
 
 	make_scale_t_from_pattern(scale_patterns[4], "Double harm.maj", 0),
@@ -62,6 +62,135 @@ const scale_t* scales[] = {
 
 //#define NUMBER_SCALES ((sizeof(scales)/sizeof(scale_t)))    // uses size of real scales[] array, ie existant scales, rather than the SCALE enum (which has an extra value to represent GLOBAL)
 const size_t NUMBER_SCALES = sizeof(scales)/sizeof(scale_t*);
+
+const scale_index_t scale_smooth_order[] = {
+	29, 26, 19, 33, 23,  9,  3, 10, 24, 17, 31, 21,  7,  0, 14, 28, 25, 11,
+	 4, 18, 32, 22,  8,  2,  5,  1, 15, 12,  6, 13, 16, 30, 27, 20, 34,
+};
+const size_t NUMBER_SCALE_SMOOTH_ORDER = sizeof(scale_smooth_order)/sizeof(scale_smooth_order[0]);
+
+scale_index_t get_scale_for_selector_position(size_t position) {
+	#ifdef SCALE_SELECTOR_SMOOTH_ORDER
+		if (NUMBER_SCALE_SMOOTH_ORDER == NUMBER_SCALES && position < NUMBER_SCALE_SMOOTH_ORDER)
+			return scale_smooth_order[position];
+	#endif
+	return (scale_index_t)position;
+}
+
+static uint16_t pattern_pitch_mask(int root, const scale_pattern_t *pattern) {
+	uint16_t mask = 0;
+	int pitch = root;
+	for (int i = 0 ; i < PITCHES_PER_SCALE ; i++) {
+		mask |= 1u << (pitch % 12);
+		pitch += pattern->steps[i];
+	}
+	return mask;
+}
+
+static uint16_t scale_pitch_mask(int root, const scale_t *scale) {
+	uint16_t mask = 0;
+	for (int i = 0 ; i < PITCHES_PER_SCALE ; i++)
+		mask |= 1u << ((root + scale->valid_chromatic_pitches[i]) % 12);
+	return mask;
+}
+
+// Each segment: Natural, Harm. Major, Byzantine on the family root, then Harm. Minor, Melodic a fourth up.
+struct harmony_walk_step_t {
+	uint8_t pattern;
+	uint8_t root_offset;
+};
+static const harmony_walk_step_t harmony_walk_segment[] = {
+	{ 0, 0 }, { 2, 0 }, { 4, 0 }, { 3, 5 }, { 1, 5 },
+};
+static const int HARMONY_WALK_SEGMENT_STEPS = sizeof(harmony_walk_segment)/sizeof(harmony_walk_segment[0]);
+// Tonic offset from the family root at the start of each segment; repeats every 7 segments.
+static const int8_t harmony_walk_segment_tonic[] = { 0, 7, 2, 9, 4, 11, 5 };
+
+static void harmony_walk_state(int index, int &tonic, uint16_t &mask, const scale_pattern_t *&pattern) {
+	index %= HARMONY_WALK_LENGTH;
+	if (index < 0)
+		index += HARMONY_WALK_LENGTH;
+
+	const int segment = index / HARMONY_WALK_SEGMENT_STEPS;
+	const int step = index % HARMONY_WALK_SEGMENT_STEPS;
+	const int family_root = (segment * 5) % 12;
+
+	tonic = (family_root + harmony_walk_segment_tonic[segment % 7]) % 12;
+	mask = pattern_pitch_mask(family_root, scale_patterns[harmony_walk_segment[0].pattern]);
+	for (int s = 1 ; s <= step ; s++) {
+		const uint16_t next = pattern_pitch_mask(
+			family_root + harmony_walk_segment[s].root_offset,
+			scale_patterns[harmony_walk_segment[s].pattern]
+		);
+		if (!(next & (1u << tonic))) {
+			const uint16_t added = next & ~mask;
+			for (int p = 0 ; p < 12 ; p++) {
+				if (added & (1u << p)) {
+					tonic = p;
+					break;
+				}
+			}
+		}
+		mask = next;
+	}
+	pattern = scale_patterns[harmony_walk_segment[step].pattern];
+}
+
+bool harmony_walk_get(int index, int8_t &root, scale_index_t &scale) {
+	int tonic;
+	uint16_t mask;
+	const scale_pattern_t *pattern;
+	harmony_walk_state(index, tonic, mask, pattern);
+
+	for (size_t i = 0 ; i < NUMBER_SCALES ; i++) {
+		if (scales[i]->pattern == pattern && scale_pitch_mask(tonic, scales[i]) == mask) {
+			root = (int8_t)tonic;
+			scale = (scale_index_t)i;
+			return true;
+		}
+	}
+	return false;
+}
+
+int harmony_walk_find_index(int8_t root, scale_index_t scale) {
+	if (root < 0 || scale < 0 || (size_t)scale >= NUMBER_SCALES)
+		return -1;
+	root %= 12;
+
+	static int8_t cached_root = -1;
+	static scale_index_t cached_scale = SCALE_GLOBAL;
+	static int cached_index = -1;
+	if (root == cached_root && scale == cached_scale)
+		return cached_index;
+
+	const uint16_t target_mask = scale_pitch_mask(root, scales[scale]);
+	int found = -1;
+	for (int index = 0 ; index < HARMONY_WALK_LENGTH ; index++) {
+		int tonic;
+		uint16_t mask;
+		const scale_pattern_t *pattern;
+		harmony_walk_state(index, tonic, mask, pattern);
+		if (tonic == root && mask == target_mask && pattern == scales[scale]->pattern) {
+			found = index;
+			break;
+		}
+	}
+
+	cached_root = root;
+	cached_scale = scale;
+	cached_index = found;
+	return found;
+}
+
+const char *harmony_walk_get_label(int index) {
+	static char label[24];
+	int8_t root;
+	scale_index_t scale;
+	if (!harmony_walk_get(index, root, scale))
+		return "?";
+	snprintf(label, sizeof(label), "%s %s", note_names[root], scales[scale]->label);
+	return label;
+}
 
 //#define DEBUG_CHORDS
 
@@ -533,14 +662,14 @@ scale_pattern_t *make_scale_pattern_t_from_string(const char *scale_signature, c
 			break;
 		}
 		if (*scale == ' ') continue;
-		*scale = tolower(*scale);
+		const char step_char = tolower(*scale);
 
 		int next_step = 0;
-		if (*scale == 'w') {
+		if (step_char == 'w') {
 			next_step = 2;
-		} else if (*scale == 'h') {
+		} else if (step_char == 'h') {
 			next_step = 1;
-		} else if (*scale == '+') {
+		} else if (step_char == '+') {
 			next_step = 3;
 		} else {
 			Serial_printf("make_scale_t_from_string: scale_signature[%i] = %c is invalid!\n", scale - scale_signature, *scale);

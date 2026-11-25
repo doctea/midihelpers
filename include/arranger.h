@@ -119,15 +119,12 @@ playlist_t* get_default_playlist();
 // Format: 3 hex-byte pairs per chord (degree, type, inversion) × CHORDS_PER_SECTION
 // e.g. "010002050001..." = chord0{degree=1,type=0,inversion=0}, chord1{degree=2,type=5,inversion=0}, ...
 // degree is offset by +1 so that -1 (use global) maps to 0x00.
-
-// @@TODO: add support for grid_second (second chord per bar) serialization and parsing
-
 class SaveableSectionGridSetting : public SaveableSettingBase {
 public:
-    song_section_t* section;
+    chord_identity_t* grid;
 
-    SaveableSectionGridSetting(const char* lbl, const char* cat, song_section_t* sec)
-        : section(sec) {
+    SaveableSectionGridSetting(const char* lbl, const char* cat, chord_identity_t* grid)
+        : grid(grid) {
         set_label(lbl);
         set_category(cat ? cat : "");
     }
@@ -135,9 +132,9 @@ public:
     const char* get_line() override {
         int pos = snprintf(linebuf, SL_MAX_LINE, "%s=", label);
         for (int i = 0; i < CHORDS_PER_SECTION && pos < SL_MAX_LINE - 6; i++) {
-            uint8_t d = (uint8_t)(section->grid[i].degree + 1);  // offset: -1→0, 0→1, 7→8
-            uint8_t t = (uint8_t) section->grid[i].type;
-            uint8_t v = (uint8_t)(section->grid[i].inversion + 1); // offset for potential negatives
+            uint8_t d = (uint8_t)(grid[i].degree + 1);  // offset: -1→0, 0→1, 7→8
+            uint8_t t = (uint8_t) grid[i].type;
+            uint8_t v = (uint8_t)(grid[i].inversion + 1); // offset for potential negatives
             pos += snprintf(linebuf + pos, SL_MAX_LINE - pos, "%02x%02x%02x", d, t, v);
         }
         linebuf[pos] = '\0';
@@ -152,11 +149,11 @@ public:
                 !value[base+3] || !value[base+4] || !value[base+5]) break;
             char hex[3] = {0};
             hex[0] = value[base];   hex[1] = value[base+1];
-            section->grid[i].degree = (int8_t)(strtol(hex, nullptr, 16) - 1);
+            grid[i].degree = (int8_t)(strtol(hex, nullptr, 16) - 1);
             hex[0] = value[base+2]; hex[1] = value[base+3];
-            section->grid[i].type = (CHORD::Type)strtol(hex, nullptr, 16);
+            grid[i].type = (CHORD::Type)strtol(hex, nullptr, 16);
             hex[0] = value[base+4]; hex[1] = value[base+5];
-            section->grid[i].inversion = (int8_t)(strtol(hex, nullptr, 16) - 1);
+            grid[i].inversion = (int8_t)(strtol(hex, nullptr, 16) - 1);
         }
         return true;
     }
@@ -289,6 +286,7 @@ public:
     // ── Pending quantized jump (applied at start of next on_bar()) ──────────
     int8_t pending_jump_bar     = -1;   // -1 = none
     int8_t pending_jump_section = -1;   // -1 = none
+    int8_t pending_phrase_section = -1;
 
     // ── Pre-loop snapshot (restored on exit_loop_to_playlist()) ────────────
     int8_t pre_loop_playlist_position = 0;
@@ -490,6 +488,20 @@ public:
         }
     }
 
+    void on_phrase(uint32_t phrase_number) {
+        (void)phrase_number;
+        if (!enabled || pending_phrase_section < 0) return;
+        const int8_t section = pending_phrase_section;
+        pending_phrase_section = -1;
+        pending_jump_section = -1;
+        pending_jump_bar = -1;
+        set_playback_mode(LOOP_SECTION);
+        change_section(section);
+        set_loop_range(0, song_sections[current_section].length - 1);
+        if (progression_cadence == PROGRESSION_PER_PHRASE)
+            move_bar(0);
+    }
+
     void on_end_phrase(uint32_t phrase_number) {
         if (!enabled) return;
 
@@ -508,6 +520,7 @@ public:
         current_section_plays = 0;
         pending_jump_section = -1;   // discard any queued jump
         pending_jump_bar     = -1;
+        pending_phrase_section = -1;
         // Start at the first active slot; find_next_active_playlist_slot(0)
         // returns 0 itself if all slots are inactive (safe fallback).
         playlist_position = find_next_active_playlist_slot(0);
@@ -549,6 +562,14 @@ public:
         pending_jump_section = section;
         pending_jump_bar     = bar;
     }
+
+    bool queue_phrase_section(int8_t section) {
+        if (section < 0 || section >= NUM_SONG_SECTIONS) return false;
+        pending_phrase_section = section;
+        return true;
+    }
+
+    void cancel_phrase_section() { pending_phrase_section = -1; }
 
     // ── Copy / paste ────────────────────────────────────────────────────────
 
@@ -595,6 +616,7 @@ public:
             section_bar_count    = 0;
             pending_jump_section = -1;
             pending_jump_bar     = -1;
+            pending_phrase_section = -1;
             #ifdef ENABLE_TIME_SIGNATURE
                 time_sig_t desired = song_sections[current_section].time_signature;
                 if (desired.numerator   != current_time_signature.numerator ||
@@ -661,7 +683,12 @@ public:
                 char label[24];
                 snprintf(label, sizeof(label), "section_%d_grid", i);
                 register_setting(
-                    new SaveableSectionGridSetting(label, "Arranger", &this->song_sections[i]),
+                    new SaveableSectionGridSetting(label, "Arranger", this->song_sections[i].grid),
+                    SL_SCOPE_PROJECT
+                );
+                snprintf(label, sizeof(label), "section_%d_grid2", i);
+                register_setting(
+                    new SaveableSectionGridSetting(label, "Arranger", this->song_sections[i].grid_second),
                     SL_SCOPE_PROJECT
                 );
                 snprintf(label, sizeof(label), "section_%d_len", i);

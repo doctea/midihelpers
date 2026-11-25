@@ -242,7 +242,8 @@ class ObjectScaleMenuItemBar : public SubMenuItemBar {
         );
         if(scale_selector_options==nullptr) {
             for (size_t i = 0 ; i < NUMBER_SCALES ; i++) {
-                scale_selector->add_available_value(i, scales[i]->label);
+                const scale_index_t scale_number = get_scale_for_selector_position(i);
+                scale_selector->add_available_value(scale_number, scales[scale_number]->label);
             }   
             scale_selector_options = scale_selector->get_available_values();
         } else {
@@ -576,9 +577,9 @@ class LambdaScaleMenuItemBar : public SubMenuItemBar {
         if (scale_selector_options->size()<=1) {
             Serial_printf("populating scale_selector_options with %i scales\n", NUMBER_SCALES);
             for (size_t i = 0 ; i < NUMBER_SCALES ; i++) {
-                if (debug) Serial_printf("LambdaScaleMenuItemBar: adding scale %i: %s @ %p\n", i, scales[i]->label, scales[i]);
-                //print_scale(0, *scales[i]);
-                scale_selector_options->add(LambdaScaleSelector<scale_index_t>::option { (scale_index_t)i, scales[i]->label });
+                const scale_index_t scale_number = get_scale_for_selector_position(i);
+                if (debug) Serial_printf("LambdaScaleMenuItemBar: adding scale %i: %s @ %p\n", scale_number, scales[scale_number]->label, scales[scale_number]);
+                scale_selector_options->add(LambdaScaleSelector<scale_index_t>::option { scale_number, scales[scale_number]->label });
             }
         }
 
@@ -920,6 +921,29 @@ class LambdaScaleNoteMenuItem : public LambdaNumberControl<DataType> {
 
     virtual const char *getFormattedValue(int value) override {
         return get_note_name_c(value);
+    }
+};
+
+// Steps root + scale together along the harmony walk, one semitone change per step.
+class HarmonyWalkControl : public LambdaNumberControl<int> {
+    public:
+
+    HarmonyWalkControl(
+        const char *label,
+        vl::Func<void(int)> setter_func,
+        vl::Func<int(void)> getter_func,
+        bool go_back_on_select = false,
+        bool direct = true
+    ) : LambdaNumberControl<int>(label, setter_func, getter_func, nullptr, 0, HARMONY_WALK_LENGTH - 1, go_back_on_select, direct) {
+        this->wrap = true;
+    }
+
+    int get_current_step_up() override { return 1; }
+    int get_current_step_down() override { return 1; }
+
+    virtual const char *getFormattedValue(int value) override {
+        if (value < 0) return "--";
+        return harmony_walk_get_label(value);
     }
 };
 

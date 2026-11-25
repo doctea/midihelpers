@@ -1,6 +1,8 @@
 #pragma once
 
 #include <functional>
+#include <type_traits>
+#include <utility>
 
 namespace vl {
 
@@ -12,7 +14,7 @@ class Func<R(Args...)> {
 public:
     Func() = default;
 
-    template <typename F>
+    template <typename F, typename std::enable_if<!std::is_same<typename std::decay<F>::type, Func>::value, int>::type = 0>
     Func(F&& f) : fn_(std::forward<F>(f)) {}
 
     R operator()(Args... args) const {
