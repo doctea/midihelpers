@@ -134,7 +134,7 @@ public:
               0,
               NUMBER_CHORDS - 1,
               [](int16_t value) -> const char * {
-                  return value >= 0 && value < NUMBER_CHORDS ? chords[value].label : "--";
+                  return value >= 0 && value < (int16_t)NUMBER_CHORDS ? chords[value].label : "--";
               }
           ) {}
 };
