@@ -27,12 +27,28 @@ class TapTempoControl : public MenuItem {
             tft->printf("Tap Estimate: %i\n", (int)taptempotracker->clock_tempo_estimate());
             tft->printf("Sample size: [%i/%u]\n", taptempotracker->get_num_samples(), taptempotracker->get_max_sample_size());
             tft->println(taptempotracker->is_tracking()?"Sensing.." : "Tap to start!");
+            // stop before a row would spill past the usable height (eg into the help footer)
             for (int i = 0 ; i < taptempotracker->get_num_samples() ; i++) {
+                if (tft->getCursorY() + tft->getRowHeight() > tft->height())
+                    break;
                 tft->printf("%i: %lu\n", i, taptempotracker->get_history_gap(i));
             }
 
             return tft->getCursorY();
         }
+
+        #if ENABLE_MENU_CONTEXT_HELP
+            // Select (button_right) taps, but only once opened; the knob/push do nothing here.
+            virtual void describe_help(const MenuHelpContext &ctx, MenuHelpBuilder &help) override {
+                help.set_name(this->get_label());
+                if (ctx.item_state != HELP_ITEM_OPENED) return;
+                help.hide(HELP_TURN);
+                help.hide(HELP_PUSH);
+                help.set(HELP_SELECT, "Tap");
+                if (taptempotracker != nullptr && taptempotracker->is_tracking())
+                    help.set_context("Sensing");
+            }
+        #endif
 
         /*
         virtual bool knob_left() override {
