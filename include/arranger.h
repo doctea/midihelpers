@@ -287,6 +287,9 @@ public:
     int8_t pending_jump_bar     = -1;   // -1 = none
     int8_t pending_jump_section = -1;   // -1 = none
     int8_t pending_phrase_section = -1;
+    // The queued section starts on a phrase number that's a multiple of this: 1 = the next phrase,
+    // 2 = the end of the current 2-phrase cycle.
+    uint8_t pending_phrase_cycle = 1;
 
     // ── Pre-loop snapshot (restored on exit_loop_to_playlist()) ────────────
     int8_t pre_loop_playlist_position = 0;
@@ -489,10 +492,11 @@ public:
     }
 
     void on_phrase(uint32_t phrase_number) {
-        (void)phrase_number;
         if (!enabled || pending_phrase_section < 0) return;
+        if (pending_phrase_cycle > 1 && phrase_number % pending_phrase_cycle != 0) return;
         const int8_t section = pending_phrase_section;
         pending_phrase_section = -1;
+        pending_phrase_cycle = 1;
         pending_jump_section = -1;
         pending_jump_bar = -1;
         set_playback_mode(LOOP_SECTION);
@@ -563,13 +567,19 @@ public:
         pending_jump_bar     = bar;
     }
 
-    bool queue_phrase_section(int8_t section) {
+    // phrase_cycle: start at the end of the current cycle of this many phrases (1 = the next phrase)
+    bool queue_phrase_section(int8_t section, uint8_t phrase_cycle = 1) {
         if (section < 0 || section >= NUM_SONG_SECTIONS) return false;
+        if (phrase_cycle < 1) phrase_cycle = 1;
         pending_phrase_section = section;
+        pending_phrase_cycle = phrase_cycle;
         return true;
     }
 
-    void cancel_phrase_section() { pending_phrase_section = -1; }
+    void cancel_phrase_section() {
+        pending_phrase_section = -1;
+        pending_phrase_cycle = 1;
+    }
 
     // ── Copy / paste ────────────────────────────────────────────────────────
 
