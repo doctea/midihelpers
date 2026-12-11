@@ -16,7 +16,7 @@ class NoteTracker {
     int8_t transposed_note = -1;
   };
 
-  int8_t held_note_count = 0;
+  int16_t held_note_count = 0;
 
   public:
     #ifdef DYNAMIC_ALLOC

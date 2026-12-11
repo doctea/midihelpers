@@ -11,6 +11,8 @@
 class NoteDisplay : public MenuItem {
 public:
     NoteTracker *note_tracker = nullptr;
+	int text_size = 2;
+	bool single_row = false;
 
     NoteDisplay(const char *label, NoteTracker *note_tracker) : MenuItem(label) {
         this->note_tracker = note_tracker;
@@ -23,11 +25,17 @@ public:
         tft->setCursor(0, pos.y);
         colours(opened);
 
-        tft->setTextSize(2);
+        tft->setTextSize(text_size);
 
         //this->renderValue(selected, opened, MENU_C_MAX);
         for (int i = 0 ; i < MIDI_NUM_NOTES ; i++) {
             if (note_tracker->is_note_held(i)) {
+				if (
+					single_row
+					&& tft->getCursorX() + (4 * 6 * text_size) > tft->width()
+				) {
+					break;
+				}
                 tft->print(get_note_name_c(i));
                 tft->print(" ");
             }
