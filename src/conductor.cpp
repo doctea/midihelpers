@@ -88,7 +88,7 @@ void Conductor::make_menu_items(Menu *menu, conductor_menu_options_t options) {
         menu->remember_opened_page(-1, true);
 
         if (!(options & COMBINE_HARMONY_WITH_TIME_SIG)) {
-            menu->add_page("Harmony", C_WHITE, false, "Conductor");
+            menu->add_page("Harmony", C_WHITE, true, "Conductor");
             menu->remember_opened_page(-1, true);
         }
 

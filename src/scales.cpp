@@ -341,6 +341,8 @@ int8_t quantise_get_root_pitch_for_degree(int8_t degree, int8_t scale_root, scal
 
 	scale_root = get_effective_scale_root(scale_root);
 	scale_number = get_effective_scale_type(scale_number);
+	if (scale_root == SCALE_GLOBAL_ROOT)
+		return NOTE_OFF;
 	if(scale_number==SCALE_GLOBAL_ROOT || scale_number==SCALE_GLOBAL) {
 		//Serial.printf("quantise_get_root_pitch_for_degree(%i, %i, %s) - scale_number is global but get_effective_scale_type also returned global so only returning -1?\n", degree, scale_root, scales[scale_number].label);
 		return -1;
@@ -370,45 +372,35 @@ int8_t quantise_pitch_to_scale(
 	scale_root = get_effective_scale_root(scale_root);
 	scale_number = get_effective_scale_type(scale_number);
 	
-	if (debug) Serial_printf("quantise_pitch_to_scale(%s,\t%s,\t%s)\n", get_note_name_c(pitch), get_note_name_c(scale_root), scales[scale_number]->label);
-	if(scale_number==SCALE_GLOBAL_ROOT || scale_number==SCALE_GLOBAL)  // todo: check that pitch is in the chord...?
+	if (
+		scale_root == SCALE_GLOBAL_ROOT
+		|| scale_number == SCALE_GLOBAL
+	)
 		return pitch;
+	if (debug) Serial_printf("quantise_pitch_to_scale(%s,\t%s,\t%s)\n", get_note_name_c(pitch), get_note_name_c(scale_root), scales[scale_number]->label);
 
-	int octave = pitch/12;
-	int chromatic_pitch = pitch % 12;
-	int relative_pitch = chromatic_pitch - scale_root;
-	if (relative_pitch<0) {
-		relative_pitch += 12;
-		relative_pitch %= 12;
-	}
-
-	int8_t return_value = -1;
-
-	// find the closest note in the scale to the pitch
-	int last_interval = -1;
-	for (int index = 0 ; index < PITCHES_PER_SCALE ; index++) {
-		int8_t interval = scales[scale_number]->valid_chromatic_pitches[index];
-		if (!is_valid_note(interval)) 
+	int next_pitch = MIDI_MAX_NOTE + 1;
+	int previous_pitch = NOTE_OFF;
+	for (int index = 0; index < PITCHES_PER_SCALE; ++index) {
+		const int interval = scales[scale_number]->valid_chromatic_pitches[index];
+		if (!is_valid_note(interval))
 			continue;
-		if (interval == relative_pitch) {
-			return_value = pitch;
-			if (debug) Serial_printf("\tbranch#1: pitch %s (%i) is in scale %s (%i) at index %i\n", get_note_name_c(pitch), pitch, scales[scale_number]->label, scale_number, index);
-			break;
-		}
-		if (relative_pitch < interval) {
-			last_interval = interval;
-			int8_t v = last_interval + (octave*12) + scale_root;
-			if (v - pitch > 7) // if we've crossed octave boundary, step down an octave
-				v -= 12;
-			if (debug) Serial_printf("\tbranch#2: Quantised \t%s (%i)\tto\t%s (%i), scale_number=%i and scale_root=%i (%s)\n", get_note_name_c(pitch), pitch, get_note_name_c(v), v, scale_number, scale_root, get_note_name_c(scale_root));
-			return_value = v;
-			break;
-		}
-		last_interval = interval;
-	}
-	if (debug) Serial_printf("\tbranch#3: Quantised \t%s (%i)\tto\t%s (%i), scale_number=%i and scale_root=%i (%s)\n", get_note_name_c(pitch), pitch, get_note_name_c(last_interval), last_interval, scale_number, scale_root, get_note_name_c(scale_root));
 
-	return return_value;
+		const int pitch_class = (scale_root + interval + 12) % 12;
+		const int candidate = pitch + (pitch_class - pitch % 12 + 12) % 12;
+		if (candidate < next_pitch)
+			next_pitch = candidate;
+		if (candidate - 12 > previous_pitch)
+			previous_pitch = candidate - 12;
+	}
+
+	// Keep upward snapping, but use the nearest lower tone at the MIDI ceiling.
+	int result = next_pitch;
+	if (next_pitch > MIDI_MAX_NOTE)
+		result = previous_pitch;
+	if (debug)
+		Serial_printf("quantise_pitch_to_scale(%i) -> %i\n", pitch, result);
+	return result;
 }
 
 PROGMEM
@@ -433,58 +425,61 @@ int8_t quantise_pitch_to_chord(
 	chord_identity.type = get_effective_chord_type(chord_identity.type);
 	chord_identity.inversion = get_effective_chord_inversion(chord_identity.inversion);
 
-	int octave = pitch/12;
-	int chromatic_pitch = pitch % 12;
-	int relative_pitch = chromatic_pitch - scale_root;
-	if (relative_pitch<0) {
-		relative_pitch += 12;
-		relative_pitch %= 12;
-	}
+	if (scale_root == SCALE_GLOBAL_ROOT)
+		return pitch;
 
 	// just return the last valid pitch found if we don't need to filter by chord
 	if (chord_identity.degree<=0) {
 		return pitch;
 	} else { //if (chord_identity.chord_degree>0) {
 		if (debug) Serial_printf("quantise_chord(%s, %s, %s, %i) - chord_degree>0\n", get_note_name_c(pitch), get_note_name_c(scale_root), scales[scale_number]->label, chord_identity.degree);
-		// find nearest pitch for the current scale, scale_root, and chord_degree combination
-		//int last_interval = -1;
-		int8_t n = -1;
-		bool DEBUG_QUANTISE = debug; // todo: remove this
 		int8_t chord_root_pitch = quantise_get_root_pitch_for_degree(chord_identity.degree, scale_root, scale_number);
 
 		if (debug) {
 			Serial_printf("\tchord_root_pitch=%3s (%i)\t", get_note_name_c(chord_root_pitch), chord_root_pitch);
 			//Serial.printf("\tchord type=%s\t", chords[chord_identity.chord_type].label);
 			Serial_printf("\tchord notes (chord_type=%s %i): ", chords[chord_identity.type].label, chord_identity.type);
-			for (size_t i = 0 ; i < PITCHES_PER_CHORD && ((n = get_quantise_pitch_chord_note(chord_root_pitch, chord_identity.type, i, scale_root, scale_number, chord_identity.inversion, DEBUG_QUANTISE)) >= 0) ; i++) {
-				Serial_printf("%i = %s, \t", n, get_note_name_c(n));
-			}
-			Serial_println();
 		}
 
 		int8_t nearest_found = -1;
-		int8_t nearest_distance = quantised_to_nearest_tolerance;
+		int nearest_distance = quantised_to_nearest_tolerance;
 
-		for (size_t i = 0 ; i < PITCHES_PER_CHORD && ((n = get_quantise_pitch_chord_note(chord_root_pitch, chord_identity.type, i, scale_root, scale_number, chord_identity.inversion, DEBUG_QUANTISE)) >= 0) ; i++) {
-		n %= 12;
-		if (debug)
-			Serial_printf("\t\t%i: matches chord note %i (%s)?\n", i, n, get_note_name_c(n));
-		if ((octave*12)+n==pitch) {
-			if (debug) 
-				Serial_printf("\t\t%i: yes, found quantised pitch 3%s\t(pitch=%i)  in chord!\n",      i, get_note_name_c(pitch), pitch, n);
-			return pitch;
-		} else if (quantised_to_nearest_tolerance>0) {
-			int diff = abs(((octave*12)+n) - pitch);
-			if (debug) 
-				Serial_printf("\t\t\ttesting pitch %i vs %i: diff=%i against quantised_to_nearest_tolerance=%i and nearest_distance=%i\n", pitch, (octave*12)+n, diff, quantised_to_nearest_tolerance, nearest_distance);
-			if (diff <= quantised_to_nearest_tolerance && diff <= nearest_distance) {
-				nearest_distance = diff;
-				nearest_found = (octave*12)+n;
-				if (debug) Serial_printf("\t\tgot new nearest - %i vs %i: diff=%i, nearest_distance=%i\n", pitch, (octave*12)+n, diff, nearest_distance);
+		for (int i = 0; i < PITCHES_PER_CHORD; ++i) {
+			const int8_t chord_note = get_quantise_pitch_chord_note(
+				chord_root_pitch,
+				chord_identity.type,
+				i,
+				scale_root,
+				scale_number,
+				chord_identity.inversion,
+				true,
+				debug
+			);
+			if (chord_note < 0)
+				break;
+
+			const int pitch_class = chord_note % 12;
+			if (pitch_class == pitch % 12)
+				return pitch;
+
+			if (quantised_to_nearest_tolerance <= 0)
+				continue;
+
+			// A nearby chord tone can lie across either octave boundary.
+			const int same_octave_note = (pitch / 12) * 12 + pitch_class;
+			for (int octave_offset = -1; octave_offset <= 1; ++octave_offset) {
+				const int candidate = same_octave_note + octave_offset * 12;
+				if (candidate < MIDI_MIN_NOTE || candidate > MIDI_MAX_NOTE)
+					continue;
+
+				const int distance = abs(candidate - pitch);
+				if (distance <= nearest_distance) {
+					nearest_distance = distance;
+					nearest_found = candidate;
+				}
 			}
 		}
-		}
-		if (nearest_distance<=quantised_to_nearest_tolerance) {
+		if (nearest_found >= 0) {
 			if (debug) 
 				Serial_printf("\tnearest distance is %i, returning nearest note %i (%s)\n", nearest_distance, nearest_found, get_note_name_c(nearest_found));
 			return nearest_found;

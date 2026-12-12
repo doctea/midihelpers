@@ -819,8 +819,11 @@ void test_phrase_section_cadence_and_cancellation() {
     TEST_ASSERT_EQUAL_INT(-1, a.pending_jump_bar);
 }
 
+void test_quantisation();
+
 int main(int /*argc*/, char** /*argv*/) {
     UNITY_BEGIN();
+    RUN_TEST(test_quantisation);
     RUN_TEST(test_on_restart_initial_state);
     RUN_TEST(test_phrase_section_waits_for_boundary_and_overrides_playlist);
     RUN_TEST(test_phrase_section_cadence_and_cancellation);

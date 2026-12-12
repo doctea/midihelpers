@@ -1,0 +1,304 @@
+#include <cassert>
+#include <cstdio>
+
+#include "Arduino.h"
+#include "scales.h"
+
+#ifdef NDEBUG
+	#error "Quantisation regressions require assertions enabled."
+#endif
+
+#ifndef MIDIHELPERS_NATIVE_TEST
+	SerialStub Serial;
+#endif
+
+// The scale reference scans MIDI pitches, independently of the production
+// pitch-class arithmetic. Chord membership comes from the scale/chord tables,
+// not from the chord-note helper being tested.
+static bool scale_contains(int pitch, int root, int scale) {
+	for (int degree = 0; degree < PITCHES_PER_SCALE; ++degree) {
+		if (
+			pitch % 12
+			== (root + scales[scale]->valid_chromatic_pitches[degree]) % 12
+		) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static void test_scale_quantisation() {
+	assert(quantise_pitch_to_scale(71, 0, 5) == 72);
+	assert(quantise_pitch_to_scale(11, 0, 5) == 12);
+	assert(quantise_pitch_to_scale(0, 4, 0) == 1);
+	assert(quantise_pitch_to_scale(127, 0, 5) == 127);
+	assert(quantise_pitch_to_scale(127, 0, 6) == 126);
+	assert(quantise_pitch_to_scale(-1, 0, 0) == NOTE_OFF);
+	assert(quantise_pitch_to_scale(-128, 0, 0) == NOTE_OFF);
+	assert(quantise_pitch_to_scale(71, 0, 5, true) == 72);
+
+	for (int root = 0; root < 12; ++root) {
+		for (int scale = 0; scale < static_cast<int>(NUMBER_SCALES); ++scale) {
+			for (int pitch = 0; pitch < MIDI_NUM_NOTES; ++pitch) {
+				int expected = NOTE_OFF;
+				for (int candidate = pitch; candidate < MIDI_NUM_NOTES; ++candidate) {
+					if (scale_contains(candidate, root, scale)) {
+						expected = candidate;
+						break;
+					}
+				}
+				if (expected == NOTE_OFF) {
+					for (int candidate = pitch - 1; candidate >= 0; --candidate) {
+						if (scale_contains(candidate, root, scale)) {
+							expected = candidate;
+							break;
+						}
+					}
+				}
+				const int result = quantise_pitch_to_scale(pitch, root, scale);
+				if (result != expected) {
+					std::fprintf(
+						stderr,
+						"Scale root=%d scale=%d pitch=%d: expected %d, got %d\n",
+						root,
+						scale,
+						pitch,
+						expected,
+						result
+					);
+					std::abort();
+				}
+				assert(quantise_pitch_to_scale(result, root, scale) == result);
+			}
+		}
+	}
+}
+
+static void test_chord_spelling() {
+	const int expected_triads[4][3] = {
+		{ 0, 4, 7 }, { 4, 7, 0 }, { 7, 0, 4 }, { 0, 4, 7 }
+	};
+	const int expected_sevenths[4][4] = {
+		{ 0, 4, 7, 11 }, { 4, 7, 11, 0 },
+		{ 7, 11, 0, 4 }, { 11, 0, 4, 7 }
+	};
+	for (int inversion = 0; inversion < 4; ++inversion) {
+		for (int tone = 0; tone < 4; ++tone) {
+			const int triad = get_quantise_pitch_chord_note(
+				0,
+				CHORD::TRIAD,
+				tone,
+				0,
+				0,
+				inversion,
+				true,
+				false
+			);
+			if (tone < 3)
+				assert(triad == expected_triads[inversion][tone]);
+			else
+				assert(triad == NOTE_OFF);
+			assert(
+				get_quantise_pitch_chord_note(
+					0,
+					CHORD::SEVENTH,
+					tone,
+					0,
+					0,
+					inversion,
+					true,
+					false
+				) == expected_sevenths[inversion][tone]
+			);
+			const int legacy = get_quantise_pitch_chord_note(
+				0,
+				CHORD::SEVENTH,
+				tone,
+				0,
+				0,
+				inversion,
+				false,
+				false
+			);
+			const int raised = tone < inversion ? 12 : 0;
+			assert(legacy == expected_sevenths[0][tone] + raised);
+		}
+	}
+	assert(get_quantise_pitch_chord_note(120, CHORD::TRIAD, 2, 0, 0) == 127);
+	assert(get_quantise_pitch_chord_note(127, CHORD::TRIAD, 1, 0, 0) == NOTE_OFF);
+}
+
+void test_quantisation() {
+	set_global_scale_identity_target(nullptr);
+	set_global_chord_identity_target(nullptr);
+	chord_identity_t explicit_chord = { CHORD::TRIAD, 1, 0 };
+	for (int pitch = 0; pitch < MIDI_NUM_NOTES; ++pitch) {
+		assert(quantise_pitch_to_scale(pitch) == pitch);
+		assert(quantise_pitch_to_scale(pitch, SCALE_GLOBAL_ROOT, 5) == pitch);
+		assert(
+			quantise_pitch_to_scale(pitch, 4)
+			== quantise_pitch_to_scale(pitch, 4, SCALE_FIRST)
+		);
+		assert(
+			quantise_pitch_to_chord(
+				pitch,
+				3,
+				SCALE_GLOBAL_ROOT,
+				SCALE_GLOBAL,
+				explicit_chord
+			) == pitch
+		);
+	}
+	assert(quantise_get_root_pitch_for_degree(1, SCALE_GLOBAL_ROOT, 5) == NOTE_OFF);
+	test_scale_quantisation();
+	test_chord_spelling();
+	chord_identity_t chord;
+	chord.type = CHORD::TRIAD;
+	chord.degree = 1;
+	chord.inversion = 0;
+
+	// E minor: C at 72 must find the B at 71, not only B at 83.
+	assert(quantise_pitch_to_chord(72, 3, 4, 5, chord) == 71);
+	assert(quantise_pitch_to_chord(72, 0, 4, 5, chord) == NOTE_OFF);
+	assert(quantise_pitch_to_chord(71, 0, 4, 5, chord) == 71);
+	// C major: B at 71 must find the C in the next octave.
+	assert(quantise_pitch_to_chord(71, 1, 0, 0, chord) == 72);
+	assert(quantise_pitch_to_chord(66, 1, 0, 0, chord) == 67);
+	assert(quantise_pitch_to_chord(66, 0, 0, 0, chord) == NOTE_OFF);
+	assert(quantise_pitch_to_chord(0, 3, 11, 0, chord) == 3);
+	assert(quantise_pitch_to_chord(127, 3, 8, 0, chord) == NOTE_OFF);
+	assert(quantise_pitch_to_chord(127, 3, 9, 0, chord) == 124);
+
+	for (int inversion = 0; inversion < 4; ++inversion) {
+		chord.inversion = inversion;
+		assert(quantise_pitch_to_chord(72, 3, 4, 5, chord, false) == 71);
+		assert(quantise_pitch_to_chord(72, 3, 4, 5, chord, true) == 71);
+	}
+
+	assert(quantise_pitch_to_chord(-1, 3, 0, 0, chord) == NOTE_OFF);
+	assert(quantise_pitch_to_chord(-128, 3, 0, 0, chord) == NOTE_OFF);
+	for (int pitch = -128; pitch < 0; ++pitch) {
+		assert(quantise_pitch_to_scale(pitch, 0, 0) == NOTE_OFF);
+		assert(quantise_pitch_to_chord(pitch, 3, 0, 0, chord) == NOTE_OFF);
+	}
+	chord.inversion = 0;
+	assert(quantise_pitch_to_chord(62, 3, 0, 0, chord) == 64);
+	chord.degree = 0;
+	assert(quantise_pitch_to_chord(61, 3, 0, 0, chord) == 61);
+	chord.degree = 1;
+
+	const int tolerances[] = { 0, 1, 3, 12 };
+	unsigned long checked = 0;
+	for (int root = 0; root < 12; ++root) {
+		for (int scale = 0; scale < static_cast<int>(NUMBER_SCALES); ++scale) {
+			for (int degree = 1; degree <= PITCHES_PER_SCALE; ++degree) {
+				chord.degree = degree;
+				for (int type = CHORD::TRIAD; type < CHORD::NONE; ++type) {
+					chord.type = type;
+					bool chord_pitches[12] = {};
+					for (int tone = 0; tone < chords[type].num_tones; ++tone) {
+						const int scale_degree =
+							(degree - 1 + chords[type].degree_number[tone])
+							% PITCHES_PER_SCALE;
+						chord_pitches[
+							(root + scales[scale]->valid_chromatic_pitches[scale_degree])
+							% 12
+						] = true;
+					}
+					int distances[MIDI_NUM_NOTES];
+					for (int pitch = 0; pitch < MIDI_NUM_NOTES; ++pitch) {
+						distances[pitch] = MIDI_NUM_NOTES;
+						for (int candidate = 0; candidate < MIDI_NUM_NOTES; ++candidate) {
+							if (chord_pitches[candidate % 12]) {
+								const int distance = std::abs(candidate - pitch);
+								if (distance < distances[pitch])
+									distances[pitch] = distance;
+							}
+						}
+					}
+					for (int inversion = 0; inversion < 4; ++inversion) {
+						chord.inversion = inversion;
+						for (int pitch = 0; pitch < MIDI_NUM_NOTES; ++pitch) {
+							for (int tolerance : tolerances) {
+								const int result = quantise_pitch_to_chord(
+									pitch, tolerance, root, scale, chord
+								);
+								const bool dropped = distances[pitch] > tolerance;
+								if (
+									(dropped && result != NOTE_OFF)
+									|| (!dropped && (
+										result < 0
+										|| result >= MIDI_NUM_NOTES
+										|| !chord_pitches[result % 12]
+										|| std::abs(result - pitch) != distances[pitch]
+									))
+								) {
+									std::fprintf(
+										stderr,
+										"Chord root=%d scale=%d degree=%d type=%d "
+										"inv=%d pitch=%d tol=%d: distance=%d, got %d\n",
+										root,
+										scale,
+										degree,
+										type,
+										inversion,
+										pitch,
+										tolerance,
+										distances[pitch],
+										result
+									);
+									std::abort();
+								}
+								++checked;
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	scale_identity_t global_scale;
+	global_scale.root_note = 4;
+	global_scale.scale_number = 5;
+	chord_identity_t global_chord;
+	global_chord.degree = 1;
+	global_chord.type = CHORD::TRIAD;
+	global_chord.inversion = 2;
+	set_global_scale_identity_target(&global_scale);
+	set_global_chord_identity_target(&global_chord);
+	chord_identity_t inherited_chord = { CHORD::GLOBAL, -1, -1 };
+	for (int pitch = 0; pitch < MIDI_NUM_NOTES; ++pitch) {
+		assert(
+			quantise_pitch_to_scale(pitch)
+			== quantise_pitch_to_scale(pitch, 4, 5)
+		);
+		assert(
+			quantise_pitch_to_chord(
+				pitch, 3, SCALE_GLOBAL_ROOT, SCALE_GLOBAL, inherited_chord
+			)
+			== quantise_pitch_to_chord(pitch, 3, 4, 5, global_chord)
+		);
+	}
+
+	global_chord.degree = 0;
+	for (int pitch = 0; pitch < MIDI_NUM_NOTES; ++pitch) {
+		assert(
+			quantise_pitch_to_chord(
+				pitch, 3, SCALE_GLOBAL_ROOT, SCALE_GLOBAL, inherited_chord
+			) == pitch
+		);
+	}
+	set_global_scale_identity_target(nullptr);
+	set_global_chord_identity_target(nullptr);
+	std::printf(
+		"Quantisation checks passed: 53,760 scale cases and %lu chord cases.\n",
+		checked
+	);
+}
+
+#ifndef MIDIHELPERS_NATIVE_TEST
+	int main() {
+		test_quantisation();
+	}
+#endif

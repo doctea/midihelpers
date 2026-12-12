@@ -18,6 +18,14 @@ Helpers for some MIDI stuff common to my [usb_midi_clocker](https://github.com/d
 - Defines for GM drum note numbers
 - For RP2040 boards, set up MIDI USB with TinyUSB
 
+# Quantisation
+
+Scale quantisation snaps upward to the next scale tone, including across an octave boundary. At the MIDI ceiling (127), it uses the nearest lower scale tone instead of dropping the note.
+
+Chord quantisation searches both neighbouring octaves for the nearest chord tone within the requested tolerance. A tolerance of zero only accepts notes already in the chord; a note can still be dropped when no chord tone is close enough. Existing inversion ordering is unchanged.
+
+Without a configured global root, inherited quantisation passes notes through. An explicit root with no global scale type uses the major scale.
+
 # Harmony walk
 
 The Conductor Harmony page includes a Harmony walk control that cycles through all 420 root and scale combinations. Each adjacent step, including the wraparound, moves one note by one semitone. Root and scale change together.
@@ -74,14 +82,21 @@ pio test -e native -vv
 ```
 
 The test binary is built, run, and results printed automatically.  
-All `test_*.cpp` files in `test/native/` are discovered automatically by PlatformIO.
+PlatformIO compiles the files in `test/native/`; test functions must also be registered with `RUN_TEST` in the entry point.
+
+The same command runs the real-code quantisation regressions: 53,760 scale cases and 48,168,960 chord cases, plus focused checks for octave boundaries, MIDI limits, invalid notes, inversion spelling, debug output and global inheritance. The independent references check scale membership and the nearest valid MIDI chord tone.
+
+These are host checks, not proof of hardware behaviour. The native build also needs the sibling `saveloadlib` and `foundling` libraries.
 
 ## Test infrastructure
 
 | Path | Purpose |
 |---|---|
-| `platformio.ini` | Defines the `native` env: build flags, include paths, saveloadlib dep |
+| `platformio.ini` | Defines the `native` env and builds the real quantisation sources |
 | `test/native/arranger_test_stubs.cpp` | Global variable definitions needed by saveloadlib and bpm.h |
+| `test/native/test_quantisation.cpp` | Registers the shared standalone quantisation regressions |
+| `test/test_chord_quantise.cpp` | Scale/chord regression cases and independent reference calculations |
+| `test/native/stubs/native_prelude.h` | Supplies Arduino types and Foundling debug wrappers to C++ sources, without affecting Unity's C files |
 | `test/native/stubs/Arduino.h` | Arduino types (`String`, `SerialStub`, `F()`, `constrain()`) |
 | `test/native/stubs/bpm.h` | Forwarder → real `include/bpm.h` (already native-compatible) |
 | `test/native/stubs/LinkedList.h` | std::vector-backed LinkedList stub |

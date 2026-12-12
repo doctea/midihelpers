@@ -391,11 +391,15 @@ int8_t get_effective_chord_degree(int8_t chord_degree);
 CHORD::Type get_effective_chord_type(CHORD::Type chord_type);
 int8_t get_effective_chord_inversion(int8_t inversion);
 
+// Snap upward, using the nearest lower tone at the MIDI ceiling.
+// An unresolved global root passes valid notes through.
 int8_t quantise_pitch_to_scale(int8_t pitch, int8_t root_note = SCALE_GLOBAL_ROOT, scale_index_t scale_number = SCALE_GLOBAL, bool debug = false); //, chord_identity_t chord_identity = {CHORD::TRIAD, -1, 0});
+// Search neighbouring octaves within tolerance; zero requires chord membership.
+// An unresolved global root passes valid notes through.
 int8_t quantise_pitch_to_chord(int8_t pitch, int8_t quantise_to_nearest_range = 0, int8_t scale_root = SCALE_GLOBAL_ROOT, scale_index_t scale_number = SCALE_GLOBAL, chord_identity_t chord_identity = {CHORD::GLOBAL, -1, 0}, bool debug = false);
 int8_t get_quantise_pitch_chord_note(int8_t pitch, CHORD::Type chord_number, int8_t note_of_chord, int8_t root_note = SCALE_GLOBAL_ROOT, scale_index_t scale_number = SCALE_GLOBAL, int inversion = 0, bool reorder_notes = true,bool debug = false);
 
-// gets the pitch note number for a scale degree 
+// Gets the pitch for a scale degree; invalid degrees or unresolved roots return NOTE_OFF.
 int8_t quantise_get_root_pitch_for_degree(int8_t degree, int8_t root_note = SCALE_GLOBAL_ROOT, scale_index_t scale_number = SCALE_GLOBAL);
 
 
