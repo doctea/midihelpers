@@ -433,7 +433,7 @@ class ChordPlayer
                     &this->quantise,
                     [=](bool v) -> void { this->set_quantise(v); },
                     [=]() -> bool { return this->is_quantise(); }
-            ), SL_SCOPE_SCENE | SL_SCOPE_PROJECT);  // allow quantise to be saved at scene or project level, since it's more of a performance setting than a preference setting
+            ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT);  // allow quantise to be saved at scene or project level, since it's more of a performance setting than a preference setting
 
             register_setting(new LSaveableSetting<bool>(
                     "play_chords", 
@@ -441,7 +441,7 @@ class ChordPlayer
                     &this->play_chords,
                     [=](bool v) -> void { this->set_play_chords(v); },
                     [=]() -> bool { return this->is_play_chords(); }
-            ), SL_SCOPE_SCENE | SL_SCOPE_PROJECT);  // allow play_chords to be saved at scene or project level, since it's more of a performance setting than a preference setting
+            ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT);  // allow play_chords to be saved at scene or project level, since it's more of a performance setting than a preference setting
 
             register_setting(new LSaveableSetting<scale_index_t>(
                     "scale", 
@@ -449,7 +449,7 @@ class ChordPlayer
                     &this->scale,
                     [=](scale_index_t v) -> void { this->set_scale(v); },
                     [=]() -> scale_index_t { return this->get_scale(); }
-            ), SL_SCOPE_SCENE | SL_SCOPE_PROJECT);  // allow scale to be saved at scene or project level, since it's more of a performance setting than a preference setting
+            ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT);  // allow scale to be saved at scene or project level, since it's more of a performance setting than a preference setting
 
             register_setting(new LSaveableSetting<int8_t>(
                     "scale_root", 
@@ -457,7 +457,7 @@ class ChordPlayer
                     &this->scale_root,
                     [=](int8_t v) -> void { this->set_scale_root(v); },
                     [=]() -> int8_t { return this->get_scale_root(); }
-            ), SL_SCOPE_SCENE | SL_SCOPE_PROJECT);  // allow scale_root to be saved at scene or project level, since it's more of a performance setting than a preference setting
+            ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT);  // allow scale_root to be saved at scene or project level, since it's more of a performance setting than a preference setting
 
             register_setting(new LSaveableSetting<int8_t>(
                     "inversion", 
@@ -465,7 +465,7 @@ class ChordPlayer
                     &this->inversion,
                     [=](int8_t v) -> void { this->set_inversion(v); },
                     [=]() -> int8_t { return this->get_inversion(); } 
-            ), SL_SCOPE_SCENE | SL_SCOPE_PROJECT);  // allow inversion to be saved at scene or project level, since it's more of a performance setting than a preference setting
+            ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT);  // allow inversion to be saved at scene or project level, since it's more of a performance setting than a preference setting
 
             register_setting(new LSaveableSetting<int>(
                     "selected_chord_number", 
@@ -473,7 +473,7 @@ class ChordPlayer
                     nullptr,
                     [=](int v) -> void { this->set_selected_chord((CHORD::Type)v); },
                     [=]() -> int { return (int)this->get_selected_chord(); }
-            ), SL_SCOPE_SCENE | SL_SCOPE_PROJECT);  // allow selected_chord_number to be saved at scene or project level, since it's more of a performance setting than a preference setting
+            ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT);  // allow selected_chord_number to be saved at scene or project level, since it's more of a performance setting than a preference setting
 
             #ifdef CVINPUT_CONFIGURABLE_CHANNEL
                 register_setting(new LSaveableSetting<uint8_t>(

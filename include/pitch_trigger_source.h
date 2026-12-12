@@ -287,7 +287,7 @@ public:
             &this->note_length_ticks,
             [=](int32_t v) -> void { this->set_note_length(v); },
             [=]() -> int32_t { return this->get_note_length(); }
-        ), SL_SCOPE_SCENE | SL_SCOPE_PROJECT);
+        ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT);
 
         register_setting(new LSaveableSetting<int32_t>(
             "trigger_on_ticks",
@@ -295,7 +295,7 @@ public:
             &this->trigger_on_ticks,
             [=](int32_t v) -> void { this->set_trigger_on_ticks(v); },
             [=]() -> int32_t { return this->get_trigger_on_ticks(); }
-        ), SL_SCOPE_SCENE | SL_SCOPE_PROJECT);
+        ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT);
 
         register_setting(new LSaveableSetting<int32_t>(
             "trigger_delay_ticks",
@@ -303,7 +303,7 @@ public:
             &this->trigger_delay_ticks,
             [=](int32_t v) -> void { this->set_trigger_delay_ticks(v); },
             [=]() -> int32_t { return this->get_trigger_delay_ticks(); }
-        ), SL_SCOPE_SCENE | SL_SCOPE_PROJECT);
+        ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT);
     }
 #endif
 };

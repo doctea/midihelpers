@@ -270,7 +270,7 @@ public:
                         [=](void) -> quantise_mode_t {
                             return this->get_global_quantise_mode();
                         }
-                    ), SL_SCOPE_SCENE | SL_SCOPE_PROJECT
+                    ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT
                 );
 
                 register_setting(
@@ -319,19 +319,19 @@ public:
                         "Global chord type",
                         "Chord",
                         &this->global_chord_identity.type
-                    ), SL_SCOPE_SCENE | SL_SCOPE_PROJECT  // allow global chord type state to be saved at scene or project level, since it's more of a preference setting than a performance setting
+                    ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT  // allow global chord type state to be saved at scene or project level, since it's more of a preference setting than a performance setting
                 );
                 register_setting(new LSaveableSetting<int8_t>(
                         "Global chord degree",
                         "Chord",
                         &this->global_chord_identity.degree
-                    ), SL_SCOPE_SCENE | SL_SCOPE_PROJECT  // allow global chord degree state to be saved at scene or project level, since it's more of a preference setting than a performance setting
+                    ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT  // allow global chord degree state to be saved at scene or project level, since it's more of a preference setting than a performance setting
                 );
                 register_setting(new LSaveableSetting<int8_t>(
                         "Global chord inversion",
                         "Chord",
                         &this->global_chord_identity.inversion
-                    ), SL_SCOPE_SCENE | SL_SCOPE_PROJECT  // allow global chord inversion state to be saved at scene or project level, since it's more of a preference setting than a performance setting
+                    ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT  // allow global chord inversion state to be saved at scene or project level, since it's more of a preference setting than a performance setting
                 );
             #endif // ENABLE_SCALES
         }
