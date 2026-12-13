@@ -288,6 +288,8 @@ class LambdaScaleTakeoverSelector : public LambdaSelectorControl<DataType> {
         bool go_back_on_select = false,
         bool direct = false
     ) : LambdaSelectorControl<DataType>(label, setter_func, getter_func, on_change_handler, go_back_on_select, direct) {
+        // the popup's hints show the other end of the list at either end, so the knob follows
+        this->wrap_around = true;
     }
 
     void set_preview_scale_getter(vl::Func<scale_index_t(void)> getter_func) {
