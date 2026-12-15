@@ -341,12 +341,8 @@ int8_t quantise_get_root_pitch_for_degree(int8_t degree, int8_t scale_root, scal
 
 	scale_root = get_effective_scale_root(scale_root);
 	scale_number = get_effective_scale_type(scale_number);
-	if (scale_root == SCALE_GLOBAL_ROOT)
+	if (scale_root == SCALE_GLOBAL_ROOT || scale_number == SCALE_GLOBAL)
 		return NOTE_OFF;
-	if(scale_number==SCALE_GLOBAL_ROOT || scale_number==SCALE_GLOBAL) {
-		//Serial.printf("quantise_get_root_pitch_for_degree(%i, %i, %s) - scale_number is global but get_effective_scale_type also returned global so only returning -1?\n", degree, scale_root, scales[scale_number].label);
-		return -1;
-	}
 
 	int8_t result = scale_root + scales[scale_number]->valid_chromatic_pitches[degree-1];
 
@@ -512,8 +508,8 @@ int8_t get_quantise_pitch_chord_note(
 
 	scale_root = get_effective_scale_root(scale_root);
 	scale_number = get_effective_scale_type(scale_number);
-	if(scale_number==SCALE_GLOBAL_ROOT || scale_number==SCALE_GLOBAL)
-		return -1;
+	if (scale_root == SCALE_GLOBAL_ROOT || scale_number == SCALE_GLOBAL)
+		return NOTE_OFF;
 
 	// get pointers to the selected scale and chord 
 	const scale_t *sc = scales[scale_number];

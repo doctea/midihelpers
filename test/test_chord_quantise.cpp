@@ -150,6 +150,8 @@ void test_quantisation() {
 		);
 	}
 	assert(quantise_get_root_pitch_for_degree(1, SCALE_GLOBAL_ROOT, 5) == NOTE_OFF);
+	// An unresolved root of -1 must not be used in the arithmetic as if it were a real root.
+	assert(get_quantise_pitch_chord_note(61, CHORD::TRIAD, 0, SCALE_GLOBAL_ROOT, 0) == NOTE_OFF);
 	test_scale_quantisation();
 	test_chord_spelling();
 	chord_identity_t chord;
