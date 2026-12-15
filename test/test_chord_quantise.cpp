@@ -215,6 +215,14 @@ static void test_text_buffers() {
 
 	char small[4];
 	assert(std::strcmp(get_chord_name(scale, chord, small, sizeof(small)), " B ") == 0);
+
+	for (int degree : { -1, 0, PITCHES_PER_SCALE + 1 }) {
+		chord.degree = degree;
+		assert(std::strcmp(get_chord_name(scale, chord), "---") == 0);
+	}
+	chord.degree = 1;
+	chord.type = CHORD::NONE;
+	assert(std::strcmp(get_chord_name(scale, chord), "---") == 0);
 }
 
 // Every inversion must be the root-position chord with its lowest tones raised, sorted.

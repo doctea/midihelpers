@@ -392,6 +392,7 @@ class chord_instance_t {
     }*/
 };
 
+// Gives "---" when there is no valid chord.
 // Returns a static buffer: not safe to call from two cores at once.
 const char *get_chord_name(scale_identity_t scale, chord_identity_t chord);
 // Writes to the caller's buffer, so it is safe from any core. Returns the buffer.
