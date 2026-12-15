@@ -2,7 +2,8 @@
 // Central coordinator for timekeeping (clock, BPM, time signature) and
 // harmonic context (key, scale, quantisation, global chord).
 //
-// Wrap this with #define ENABLE_CONDUCTOR in your project config.
+// Always compiled in; there is no flag to turn it off. ENABLE_SCALES, ENABLE_STORAGE,
+// ENABLE_SCREEN and ENABLE_PARAMETERS control which parts of it are included.
 //
 // Persistence: when ENABLE_STORAGE is defined, Conductor inherits from
 // SHDynamic and registers its settings so they can be saved/loaded via
