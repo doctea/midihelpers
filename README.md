@@ -22,7 +22,9 @@ Helpers for some MIDI stuff common to my [usb_midi_clocker](https://github.com/d
 
 Scale quantisation snaps upward to the next scale tone, including across an octave boundary. At the MIDI ceiling (127), it uses the nearest lower scale tone instead of dropping the note.
 
-Chord quantisation searches both neighbouring octaves for the nearest chord tone within the requested tolerance. A tolerance of zero only accepts notes already in the chord; a note can still be dropped when no chord tone is close enough. Existing inversion ordering is unchanged.
+Chord quantisation searches both neighbouring octaves for the nearest chord tone within the requested tolerance. A tolerance of zero only accepts notes already in the chord; a note can still be dropped when no chord tone is close enough.
+
+Chord inversion N raises the lowest N chord tones by an octave. Notes are returned lowest first, so note 0 is the bass: C major is C E G, then E G C, then G C E.
 
 Without a configured global root, inherited quantisation passes notes through. An explicit root with no global scale type uses the major scale.
 
@@ -95,6 +97,7 @@ These are host checks, not proof of hardware behaviour. The native build also ne
 | `platformio.ini` | Defines the `native` env and builds the real quantisation sources |
 | `test/native/arranger_test_stubs.cpp` | Global variable definitions needed by saveloadlib and bpm.h |
 | `test/native/test_quantisation.cpp` | Registers the shared standalone quantisation regressions |
+| `test/native/test_chord_player.cpp` | Plays inverted chords through the real `ChordPlayer` and checks its note, bass and topline callbacks |
 | `test/test_chord_quantise.cpp` | Scale/chord regression cases and independent reference calculations |
 | `test/native/stubs/native_prelude.h` | Supplies Arduino types and Foundling debug wrappers to C++ sources, without affecting Unity's C files |
 | `test/native/stubs/Arduino.h` | Arduino types (`String`, `SerialStub`, `F()`, `constrain()`) |

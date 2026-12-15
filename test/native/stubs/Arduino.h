@@ -44,6 +44,8 @@ private:
 template<typename T, typename Low, typename High>
 T constrain(T val, Low lo, High hi) { return val < lo ? lo : (val > hi ? hi : val); }
 
+inline uint32_t millis() { return 0; }
+
 inline long random(long hi) { return hi > 0 ? std::rand() % hi : 0; }
 inline long random(long lo, long hi) { return hi > lo ? lo + std::rand() % (hi - lo) : lo; }
 

@@ -432,6 +432,9 @@ int8_t quantise_pitch_to_scale(int8_t pitch, int8_t root_note = SCALE_GLOBAL_ROO
 // Search neighbouring octaves within tolerance; zero requires chord membership.
 // An unresolved global root passes valid notes through.
 int8_t quantise_pitch_to_chord(int8_t pitch, int8_t quantise_to_nearest_range = 0, int8_t scale_root = SCALE_GLOBAL_ROOT, scale_index_t scale_number = SCALE_GLOBAL, chord_identity_t chord_identity = {CHORD::GLOBAL, -1, 0}, bool debug = false);
+// Get the Nth note (zero-based) of a chord, or -1 if there isn't one.
+// Inversion N raises the lowest N chord tones by an octave. With reorder_notes, notes come back
+// in ascending order, so note 0 is the bass; without it, they stay in chord-spelling order.
 int8_t get_quantise_pitch_chord_note(int8_t pitch, CHORD::Type chord_number, int8_t note_of_chord, int8_t root_note = SCALE_GLOBAL_ROOT, scale_index_t scale_number = SCALE_GLOBAL, int inversion = 0, bool reorder_notes = true,bool debug = false);
 
 // Gets the pitch for a scale degree; invalid degrees or unresolved roots return NOTE_OFF.

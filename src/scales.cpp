@@ -469,6 +469,29 @@ int8_t quantise_pitch_to_chord(
 	}
 }
 
+// Find how many scale steps above the chord root the Nth lowest note of an inverted chord is.
+// Inversion raises that many of the lowest tones by an octave. Inversions beyond the number of
+// tones carry on upwards, raising the lowest tones a second time.
+// The result has to be sorted, not just rotated, because a ninth spans more than an octave.
+static int get_inverted_chord_steps(const chord_t &chord, int note_of_chord, int inversion) {
+	int steps[PITCHES_PER_CHORD];
+	for (int tone = 0; tone < chord.num_tones; ++tone) {
+		int octaves_raised = inversion / chord.num_tones;
+		if (tone < inversion % chord.num_tones)
+			octaves_raised += 1;
+		const int raised_steps = chord.degree_number[tone] + octaves_raised * PITCHES_PER_SCALE;
+
+		// insert in ascending order
+		int position = tone;
+		while (position > 0 && steps[position - 1] > raised_steps) {
+			steps[position] = steps[position - 1];
+			--position;
+		}
+		steps[position] = raised_steps;
+	}
+	return steps[note_of_chord];
+}
+
 // find the Nth note of a given chord in a given scale
 int8_t get_quantise_pitch_chord_note(
 	int8_t chord_root, 
@@ -484,11 +507,6 @@ int8_t get_quantise_pitch_chord_note(
 
 	if (note_of_chord>=PITCHES_PER_CHORD || chords[chord_number].degree_number[note_of_chord]==-1)
 		return -1;
-
-	if (reorder_notes) {
-		// re-order the actual notes (true inversion) 
-		note_of_chord = (note_of_chord + inversion) % chords[chord_number].num_tones;
-	}
 
 	scale_root = get_effective_scale_root(scale_root);
 	scale_number = get_effective_scale_type(scale_number);
@@ -531,10 +549,11 @@ int8_t get_quantise_pitch_chord_note(
 
 	// find the degree number and octave offset from the chord spelling
 	int8_t chord_root_pitch = chord_root - root_pitch_offset;
-	int8_t chord_target_degree = 
-		(root_pitch_degree + ch->degree_number[note_of_chord]) % PITCHES_PER_SCALE;
-	int8_t chord_target_octave = 
-		(root_pitch_degree + ch->degree_number[note_of_chord]) / PITCHES_PER_SCALE;
+	int chord_steps = ch->degree_number[note_of_chord];
+	if (reorder_notes)
+		chord_steps = get_inverted_chord_steps(*ch, note_of_chord, inversion);
+	int8_t chord_target_degree = (root_pitch_degree + chord_steps) % PITCHES_PER_SCALE;
+	int8_t chord_target_octave = (root_pitch_degree + chord_steps) / PITCHES_PER_SCALE;
 
 	// C E G                                                                  C E G
 	// To invert a chord, move the bottom note up an octave.  yields E G C    E G C   first+1
@@ -548,7 +567,7 @@ int8_t get_quantise_pitch_chord_note(
 	// In its 3rd inversion, it’s               Bb-C-E-G.   first+1, second+1, third+1    so when inversion = 3, 0 and 1 and 2 should be raised
 
 	if (!reorder_notes) {
-		// previous inversion technique that moved notes up an octave
+		// raise the same notes, but leave them in chord-spelling order
 		if (/*inversion>0 &&*/ inversion > note_of_chord) {
 			if (debug) Serial_printf("inversion is %i and note_of_chord is %i, so increasing chord_target_octave + 1 to %i\n", inversion, note_of_chord, chord_target_octave+1);
 			chord_target_octave += 1;

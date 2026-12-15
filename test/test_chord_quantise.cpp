@@ -1,6 +1,8 @@
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 #include "Arduino.h"
 #include "scales.h"
@@ -77,11 +79,16 @@ static void test_scale_quantisation() {
 
 static void test_chord_spelling() {
 	const int expected_triads[4][3] = {
-		{ 0, 4, 7 }, { 4, 7, 0 }, { 7, 0, 4 }, { 0, 4, 7 }
+		{ 0, 4, 7 }, { 4, 7, 12 }, { 7, 12, 16 }, { 12, 16, 19 }
 	};
 	const int expected_sevenths[4][4] = {
-		{ 0, 4, 7, 11 }, { 4, 7, 11, 0 },
-		{ 7, 11, 0, 4 }, { 11, 0, 4, 7 }
+		{ 0, 4, 7, 11 }, { 4, 7, 11, 12 },
+		{ 7, 11, 12, 16 }, { 11, 12, 16, 19 }
+	};
+	// C E B D: raising the C puts it between the B and the D.
+	const int expected_ninths[4][4] = {
+		{ 0, 4, 11, 14 }, { 4, 11, 12, 14 },
+		{ 11, 12, 14, 16 }, { 12, 14, 16, 23 }
 	};
 	for (int inversion = 0; inversion < 4; ++inversion) {
 		for (int tone = 0; tone < 4; ++tone) {
@@ -111,6 +118,18 @@ static void test_chord_spelling() {
 					false
 				) == expected_sevenths[inversion][tone]
 			);
+			assert(
+				get_quantise_pitch_chord_note(
+					0,
+					CHORD::NINTH,
+					tone,
+					0,
+					0,
+					inversion,
+					true,
+					false
+				) == expected_ninths[inversion][tone]
+			);
 			const int legacy = get_quantise_pitch_chord_note(
 				0,
 				CHORD::SEVENTH,
@@ -125,6 +144,13 @@ static void test_chord_spelling() {
 			assert(legacy == expected_sevenths[0][tone] + raised);
 		}
 	}
+	// Inversion 4 of a triad raises all three tones, then the root again.
+	assert(get_quantise_pitch_chord_note(0, CHORD::TRIAD, 0, 0, 0, 4) == 16);
+	assert(get_quantise_pitch_chord_note(0, CHORD::TRIAD, 1, 0, 0, 4) == 19);
+	assert(get_quantise_pitch_chord_note(0, CHORD::TRIAD, 2, 0, 0, 4) == 24);
+	// A raised note above the MIDI ceiling is dropped.
+	assert(get_quantise_pitch_chord_note(120, CHORD::TRIAD, 1, 0, 0, 1) == 127);
+	assert(get_quantise_pitch_chord_note(120, CHORD::TRIAD, 2, 0, 0, 1) == NOTE_OFF);
 	assert(get_quantise_pitch_chord_note(120, CHORD::TRIAD, 2, 0, 0) == 127);
 	assert(get_quantise_pitch_chord_note(127, CHORD::TRIAD, 1, 0, 0) == NOTE_OFF);
 }
@@ -191,6 +217,41 @@ static void test_text_buffers() {
 	assert(std::strcmp(get_chord_name(scale, chord, small, sizeof(small)), " B ") == 0);
 }
 
+// Every inversion must be the root-position chord with its lowest tones raised, sorted.
+static void test_inversions_ascend() {
+	const int chord_root_octave = 48;
+	for (int root = 0; root < 12; ++root) {
+		for (int scale = 0; scale < static_cast<int>(NUMBER_SCALES); ++scale) {
+			for (int degree = 0; degree < PITCHES_PER_SCALE; ++degree) {
+				const int chord_root =
+					chord_root_octave + root + scales[scale]->valid_chromatic_pitches[degree];
+				for (int type = CHORD::TRIAD; type < CHORD::NONE; ++type) {
+					const int num_tones = chords[type].num_tones;
+					for (int inversion = 0; inversion <= num_tones; ++inversion) {
+						std::vector<int> expected;
+						std::vector<int> actual;
+						for (int tone = 0; tone < num_tones; ++tone) {
+							const int raised = tone < inversion ? 12 : 0;
+							expected.push_back(
+								raised + get_quantise_pitch_chord_note(
+									chord_root, type, tone, root, scale
+								)
+							);
+							actual.push_back(
+								get_quantise_pitch_chord_note(
+									chord_root, type, tone, root, scale, inversion
+								)
+							);
+						}
+						std::sort(expected.begin(), expected.end());
+						assert(actual == expected);
+					}
+				}
+			}
+		}
+	}
+}
+
 void test_quantisation() {
 	set_global_scale_identity_target(nullptr);
 	set_global_chord_identity_target(nullptr);
@@ -219,6 +280,7 @@ void test_quantisation() {
 	test_text_buffers();
 	test_scale_quantisation();
 	test_chord_spelling();
+	test_inversions_ascend();
 	chord_identity_t chord;
 	chord.type = CHORD::TRIAD;
 	chord.degree = 1;
