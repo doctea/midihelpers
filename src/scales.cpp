@@ -759,7 +759,7 @@ void dump_all_scales_and_chords(bool all_inversions, bool debug) {
 						instance.set_from_chord_identity(chord, root, (scale_index_t)i);
 
 						int n;
-						for (size_t x = 0 ; x < PITCHES_PER_CHORD && ((n = get_quantise_pitch_chord_note(instance.chord_root, instance.chord.type, x, root, (scale_index_t)i, instance.chord.inversion, debug)) >= 0) ; x++) {
+						for (size_t x = 0 ; x < PITCHES_PER_CHORD && ((n = get_quantise_pitch_chord_note(instance.chord_root, instance.chord.type, x, root, (scale_index_t)i, instance.chord.inversion, true, debug)) >= 0) ; x++) {
 							instance.set_pitch(x, n);
 						}
 
@@ -805,7 +805,7 @@ void dump_all_chords(bool all_inversions, bool debug) {
 				instance.set_from_chord_identity(chord, get_global_scale_root(), get_global_scale_type());
 
 				int n;
-				for (size_t x = 0 ; x < PITCHES_PER_CHORD && ((n = get_quantise_pitch_chord_note(instance.chord_root, instance.chord.type, x, get_global_scale_root(), get_global_scale_type(), instance.chord.inversion, debug)) >= 0) ; x++) {
+				for (size_t x = 0 ; x < PITCHES_PER_CHORD && ((n = get_quantise_pitch_chord_note(instance.chord_root, instance.chord.type, x, get_global_scale_root(), get_global_scale_type(), instance.chord.inversion, true, debug)) >= 0) ; x++) {
 					instance.set_pitch(x, n);
 				}
 
