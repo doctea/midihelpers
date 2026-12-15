@@ -280,13 +280,14 @@ int8_t get_global_chord_degree() {
 		return global_chord_identity->degree;
 	return -1;
 }
+// Resolve -1 to the global degree. 0 means no chord; degrees above the scale are clamped to the last one.
 int8_t get_effective_chord_degree(int8_t chord_degree) {
-	if (chord_degree==-1) // CHORD_GLOBAL_DEGREE 
-		return get_global_chord_degree();
-	if (chord_degree==0) // no chord
-		return 0;
-	chord_degree %= (PITCHES_PER_SCALE+1);
-	return chord_degree;
+	if (chord_degree == -1) // CHORD_GLOBAL_DEGREE
+		chord_degree = get_global_chord_degree();
+	if (chord_degree == -1) // no global chord is set
+		return -1;
+
+	return constrain(chord_degree, 0, PITCHES_PER_SCALE);
 }
 CHORD::Type get_effective_chord_type(CHORD::Type chord_type) {
 	if (chord_type==CHORD::GLOBAL)
@@ -317,23 +318,6 @@ scale_index_t get_effective_scale_type(scale_index_t scale_number) {
 		scale_number = SCALE_FIRST;
 	return scale_number;
 }
-
-/*int8_t get_effective_chord_degree(int8_t chord_degree) {
-  //Serial.printf("get_effective_chord_degree(%i): ", chord_degree);
-  if (chord_degree==-1) {// CHORD_GLOBAL_DEGREE 
-	chord_degree = get_global_chord_degree();
-	//Serial.printf("get_global_chord_degree()=%i\n", chord_degree);
-  }
-  if (chord_degree==0) {  // no chord
-	//Serial.println("no chord");
-	return 0;
-  }
-
-  chord_degree %= (PITCHES_PER_SCALE+1);
-  //Serial.printf("=> calculated to be %i\n", chord_degree);
-
-  return chord_degree;
-}*/
 
 int8_t quantise_get_root_pitch_for_degree(int8_t degree, int8_t scale_root, scale_index_t scale_number) {
 	if (degree<1 || degree>PITCHES_PER_SCALE)

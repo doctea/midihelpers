@@ -128,6 +128,24 @@ static void test_chord_spelling() {
 	assert(get_quantise_pitch_chord_note(127, CHORD::TRIAD, 1, 0, 0) == NOTE_OFF);
 }
 
+static void test_effective_chord_degree() {
+	assert(get_effective_chord_degree(-1) == -1);
+	assert(get_effective_chord_degree(0) == 0);
+	for (int degree = 1; degree <= PITCHES_PER_SCALE; ++degree)
+		assert(get_effective_chord_degree(degree) == degree);
+	assert(get_effective_chord_degree(8) == PITCHES_PER_SCALE);
+	assert(get_effective_chord_degree(127) == PITCHES_PER_SCALE);
+
+	chord_identity_t global_chord;
+	set_global_chord_identity_target(&global_chord);
+	assert(get_effective_chord_degree(-1) == -1);
+	global_chord.degree = 5;
+	assert(get_effective_chord_degree(-1) == 5);
+	global_chord.degree = 8;
+	assert(get_effective_chord_degree(-1) == PITCHES_PER_SCALE);
+	set_global_chord_identity_target(nullptr);
+}
+
 void test_quantisation() {
 	set_global_scale_identity_target(nullptr);
 	set_global_chord_identity_target(nullptr);
@@ -152,6 +170,7 @@ void test_quantisation() {
 	assert(quantise_get_root_pitch_for_degree(1, SCALE_GLOBAL_ROOT, 5) == NOTE_OFF);
 	// An unresolved root of -1 must not be used in the arithmetic as if it were a real root.
 	assert(get_quantise_pitch_chord_note(61, CHORD::TRIAD, 0, SCALE_GLOBAL_ROOT, 0) == NOTE_OFF);
+	test_effective_chord_degree();
 	test_scale_quantisation();
 	test_chord_spelling();
 	chord_identity_t chord;
