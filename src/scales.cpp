@@ -744,6 +744,7 @@ const char *get_chord_name(scale_identity_t scale, chord_identity_t chord) {
 
 
 void dump_all_scales_and_chords(bool all_inversions, bool debug) {
+	const unsigned int last_inversion = all_inversions ? MAX_INVERSIONS : 0;
 	Serial_printf("Outputting all scales and chords...\n");
 	for (unsigned int i = 0 ; i < NUMBER_SCALES ; i++) {
 		for (unsigned int root = 0 ; root < 12 ; root++) {
@@ -759,7 +760,7 @@ void dump_all_scales_and_chords(bool all_inversions, bool debug) {
 				for (CHORD::Type t = 0 ; t < CHORD::NONE ; t++) {
 					chord.type = t;
 
-					for (unsigned int inversion = 0 ; inversion <= all_inversions ? MAX_INVERSIONS : 0 ; inversion++) {
+					for (unsigned int inversion = 0 ; inversion <= last_inversion ; inversion++) {
 						chord.inversion = inversion;
 
 						chord_instance_t instance;
@@ -796,6 +797,7 @@ void dump_all_scales() {
 }
 
 void dump_all_chords(bool all_inversions, bool debug) {
+	const unsigned int last_inversion = all_inversions ? MAX_INVERSIONS : 0;
 	Serial_printf("Outputting all chords in the current scale %s - %s...\n", get_note_name_c(get_global_scale_root()), scales[get_global_scale_type()]->label);
 	for (int i = 0 ; i < PITCHES_PER_SCALE ; i++) {
 		chord_identity_t chord;
@@ -805,7 +807,7 @@ void dump_all_chords(bool all_inversions, bool debug) {
 		for (CHORD::Type t = 0 ; t < CHORD::NONE ; t++) {
 			chord.type = t;
 
-			for (unsigned int inversion = 0 ; inversion <= all_inversions ? MAX_INVERSIONS : 0 ; inversion++) {
+			for (unsigned int inversion = 0 ; inversion <= last_inversion ; inversion++) {
 				chord.inversion = inversion;
 
 				chord_instance_t instance;
