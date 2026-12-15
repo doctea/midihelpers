@@ -30,7 +30,11 @@
 #ifdef ARDUINO
 String get_note_name(int pitch);
 #endif
+// Returns a pointer to shared static buffers: not safe to call from two cores at once.
 const char *get_note_name_c(int pitch, int channel = 1, bool include_octave = true);
+// Same text, written to the caller's buffer, so it is safe from any core. Returns the buffer.
+const char *format_note_name(char *buffer, size_t buffer_size, int pitch, int channel = 1, bool include_octave = true);
+#define NOTE_NAME_LENGTH 4  // 3 characters + \0 terminator. eg "C#5\0", "D3\0"
 extern const char *note_names[];
 bool is_valid_note(int8_t byte);
 

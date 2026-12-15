@@ -877,7 +877,10 @@ class ChordMenuItem : public MenuItem {
     #endif
 
     int display(Coord pos, bool selected, bool opened) override {
-        pos.y = this->header(this->chord_data->get_pitch_string(), pos, selected, opened);
+        // the chord may belong to the other core, so don't use its own text buffer
+        char pitch_string[PITCH_STRING_LENGTH];
+        this->chord_data->get_pitch_string(pitch_string, sizeof(pitch_string));
+        pos.y = this->header(pitch_string, pos, selected, opened);
         return pos.y;
     }
 };

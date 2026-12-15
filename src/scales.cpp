@@ -700,23 +700,27 @@ scale_t *make_scale_t_from_pattern(const scale_pattern_t *scale_signature, const
 	return return_scale;
 }
 
-const char *get_chord_name(scale_identity_t scale, chord_identity_t chord) {
+const char *get_chord_name(scale_identity_t scale, chord_identity_t chord, char *buffer, size_t buffer_size) {
 	// if (chord.type < CHORD::NONE) {
 	//     return chords[chord.type].label;
 	// }
 	
-	static char chord_name[16]; // buffer to hold the chord name
-
 	// get the note name for the chord root
 	int8_t chord_root = scale.root_note + scales[scale.scale_number]->valid_chromatic_pitches[chord.degree-1];
+	char root_name[NOTE_NAME_LENGTH];
 	snprintf(
-		chord_name, 
-		sizeof(chord_name), 
+		buffer, 
+		buffer_size, 
 		"% 2s %s",
-		get_note_name_c(chord_root, 1, false), 
+		format_note_name(root_name, sizeof(root_name), chord_root, 1, false), 
 		chords[chord.type].label
 	);
-	return chord_name;
+	return buffer;
+}
+
+const char *get_chord_name(scale_identity_t scale, chord_identity_t chord) {
+	static char chord_name[CHORD_NAME_LENGTH];
+	return get_chord_name(scale, chord, chord_name, sizeof(chord_name));
 }
 
 

@@ -1,5 +1,6 @@
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 
 #include "Arduino.h"
 #include "scales.h"
@@ -146,6 +147,50 @@ static void test_effective_chord_degree() {
 	set_global_chord_identity_target(nullptr);
 }
 
+// The caller-buffer variants must match the original text without touching shared buffers.
+static void test_text_buffers() {
+	scale_identity_t scale;
+	chord_identity_t chord = { CHORD::SEVENTH, 2, 1 };
+	char name[CHORD_NAME_LENGTH];
+	char roman[DEGREE_ROMAN_LENGTH];
+	char pitch_string[PITCH_STRING_LENGTH];
+
+	const char *shared_name = get_chord_name(scale, chord);
+	const char *shared_roman = scale.get_degree_roman(chord);
+	const char *shared_note = get_note_name_c(61);
+	assert(std::strcmp(shared_name, " D Seven") == 0);
+	assert(std::strcmp(shared_roman, "ii ") == 0);
+	assert(get_chord_name(scale, chord, name, sizeof(name)) == name);
+	assert(scale.get_degree_roman(chord, roman, sizeof(roman)) == roman);
+	assert(std::strcmp(name, shared_name) == 0);
+	assert(std::strcmp(roman, shared_roman) == 0);
+
+	chord_instance_t instance;
+	instance.set(CHORD::TRIAD, 60, 1, 100);
+	instance.set_pitch(0, 64);
+	instance.set_pitch(1, 67);
+	instance.set_pitch(2, 72);
+	assert(instance.get_pitch_string(pitch_string, sizeof(pitch_string)) == pitch_string);
+	assert(std::strcmp(pitch_string, " C5  Triad:  E5, G5, C6,  _ inv1,ve=100") == 0);
+	assert(instance.changed);
+	assert(std::strcmp(instance.get_pitch_string(), pitch_string) == 0);
+
+	// Writing other chords to our own buffers leaves the shared text alone.
+	chord.degree = 7;
+	for (int i = 0; i < 10; ++i) {
+		get_chord_name(scale, chord, name, sizeof(name));
+		scale.get_degree_roman(chord, roman, sizeof(roman));
+		instance.get_pitch_string(pitch_string, sizeof(pitch_string));
+	}
+	assert(std::strcmp(name, " B Seven") == 0);
+	assert(std::strcmp(shared_name, " D Seven") == 0);
+	assert(std::strcmp(shared_roman, "ii ") == 0);
+	assert(std::strcmp(shared_note, "C#5") == 0);
+
+	char small[4];
+	assert(std::strcmp(get_chord_name(scale, chord, small, sizeof(small)), " B ") == 0);
+}
+
 void test_quantisation() {
 	set_global_scale_identity_target(nullptr);
 	set_global_chord_identity_target(nullptr);
@@ -171,6 +216,7 @@ void test_quantisation() {
 	// An unresolved root of -1 must not be used in the arithmetic as if it were a real root.
 	assert(get_quantise_pitch_chord_note(61, CHORD::TRIAD, 0, SCALE_GLOBAL_ROOT, 0) == NOTE_OFF);
 	test_effective_chord_degree();
+	test_text_buffers();
 	test_scale_quantisation();
 	test_chord_spelling();
 	chord_identity_t chord;

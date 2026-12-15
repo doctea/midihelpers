@@ -211,6 +211,11 @@ class chord_identity_t {
 
 };
 
+// Buffer sizes for the text functions below, including the terminator.
+#define DEGREE_ROMAN_LENGTH 5
+#define CHORD_NAME_LENGTH   16
+#define PITCH_STRING_LENGTH 40
+
 class scale_identity_t {
     public:
 
@@ -243,9 +248,11 @@ class scale_identity_t {
             && get_interval_above_degree(degree, 4) == 6;
     }
 
-    const char *get_degree_roman(chord_identity_t chord) {
+    // Writes to the caller's buffer, so it is safe from any core. Returns the buffer.
+    const char *get_degree_roman(chord_identity_t chord, char *buffer, size_t buffer_size) {
         if (get_interval_above_degree(chord.degree, 2) < 0) {
-            return "? ";
+            snprintf(buffer, buffer_size, "? ");
+            return buffer;
         }
 
         static const char *const major_romans[PITCHES_PER_SCALE] = { "I", "II", "III", "IV", "V", "VI", "VII" };
@@ -255,9 +262,13 @@ class scale_identity_t {
             ? major_romans[chord.degree - 1]
             : minor_romans[chord.degree - 1];
 
-        static char result[5];
-        snprintf(result, sizeof(result), "%s%c", roman, is_diminished ? '\xF7' : ' ');
-        return result;
+        snprintf(buffer, buffer_size, "%s%c", roman, is_diminished ? '\xF7' : ' ');
+        return buffer;
+    }
+    // Returns a static buffer: not safe to call from two cores at once.
+    const char *get_degree_roman(chord_identity_t chord) {
+        static char result[DEGREE_ROMAN_LENGTH];
+        return get_degree_roman(chord, result, sizeof(result));
     }
 
 };
@@ -282,20 +293,41 @@ class chord_instance_t {
     const char *get_label() {
         return chords[chord.type].label;
     }
-    char pitch_string[40];
+    // Writes to the caller's buffer and leaves this object alone, so one core can
+    // describe a chord that the other core is playing. Returns the buffer.
+    const char *get_pitch_string(char *buffer, size_t buffer_size) const {
+        // read the type once, in case the other core clears the chord part-way through
+        const CHORD::Type type = chord.type;
+        const char *type_label = "N/A";
+        if (type != CHORD::NONE)
+            type_label = chords[type].label;
+
+        char root_name[NOTE_NAME_LENGTH];
+        char pitch_names[PITCHES_PER_CHORD][NOTE_NAME_LENGTH];
+        format_note_name(root_name, sizeof(root_name), chord_root);
+        for (int i = 0 ; i < PITCHES_PER_CHORD ; i++)
+            format_note_name(pitch_names[i], sizeof(pitch_names[i]), pitches[i]);
+
+        snprintf(
+            buffer, 
+            buffer_size, 
+            "%3s %6s: %3s,%3s,%3s,%3s inv%1i,ve=%3i", 
+            root_name, 
+            type_label, 
+            pitch_names[0], 
+            pitch_names[1], 
+            pitch_names[2], 
+            pitch_names[3], 
+            chord.inversion,
+            velocity
+        );
+        return buffer;
+    }
+    char pitch_string[PITCH_STRING_LENGTH];
+    // Caches the text in this object: only call it from the core that owns the chord.
     const char *get_pitch_string() {
         if (changed) {
-            snprintf(pitch_string, 40, 
-                "%3s %6s: %3s,%3s,%3s,%3s inv%1i,ve=%3i", 
-                get_note_name_c(chord_root), 
-                chord.type!=CHORD::NONE ? chords[chord.type].label : "N/A", 
-                get_note_name_c(pitches[0]), 
-                get_note_name_c(pitches[1]), 
-                get_note_name_c(pitches[2]), 
-                get_note_name_c(pitches[3]), 
-                chord.inversion,
-                velocity
-            );
+            get_pitch_string(pitch_string, sizeof(pitch_string));
             changed = false;
         }
         return pitch_string;
@@ -360,7 +392,10 @@ class chord_instance_t {
     }*/
 };
 
+// Returns a static buffer: not safe to call from two cores at once.
 const char *get_chord_name(scale_identity_t scale, chord_identity_t chord);
+// Writes to the caller's buffer, so it is safe from any core. Returns the buffer.
+const char *get_chord_name(scale_identity_t scale, chord_identity_t chord, char *buffer, size_t buffer_size);
 
 /*SCALE& operator++(SCALE& orig);
 SCALE operator++(SCALE& orig, int);
