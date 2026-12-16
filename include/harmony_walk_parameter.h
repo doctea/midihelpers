@@ -139,4 +139,76 @@ public:
           ) {}
 };
 
+// Moves the current chord's degree or inversion up or down from wherever it is, so it follows the chords
+// as they change. 0 leaves the chord alone. Can be modulated, or set by hand as a fixed offset.
+class ConductorChordOffsetParameter : public LDataParameter<int16_t> {
+    static const char *format_offset(int16_t value) {
+        static char text[8];
+        snprintf(text, sizeof(text), value == 0 ? "%d" : "%+d", (int)value);
+        return text;
+    }
+
+public:
+    ConductorChordOffsetParameter(
+        const char *label,
+        vl::Func<void(int16_t)> setter_func,
+        int16_t largest_offset
+    )
+        : LDataParameter<int16_t>(
+              label,
+              setter_func,
+              []() -> int16_t { return 0; },
+              -largest_offset,
+              largest_offset
+          ) {
+        this->setInitialValueFromData(0);
+    }
+
+    const char *getFormattedValue() override { return format_offset(this->getCurrentDataValue()); }
+    const char *getFormattedValue(float normal) override { return format_offset(this->normalToData(normal)); }
+    const char *getFormattedLimit(float value) override { return format_offset((int16_t)value); }
+
+#ifdef ENABLE_STORAGE
+    void setup_saveable_settings() override {
+        FloatParameter::setup_saveable_settings();
+        this->register_setting(new LSaveableSetting<int16_t>(
+            "range_minimum", "Range", &this->minimumDataRange,
+            [this](int16_t value) { this->setRangeMinimumLimit(value); },
+            [this]() -> int16_t { return this->getRangeMinimumLimit(); }
+        ), SL_SCOPE_SCENE, false);
+        this->register_setting(new LSaveableSetting<int16_t>(
+            "range_maximum", "Range", &this->maximumDataRange,
+            [this](int16_t value) { this->setRangeMaximumLimit(value); },
+            [this]() -> int16_t { return this->getRangeMaximumLimit(); }
+        ), SL_SCOPE_SCENE, false);
+        // the offset set by hand, without any modulation
+        this->register_setting(new LSaveableSetting<int16_t>(
+            "offset", "Chord", nullptr,
+            [this](int16_t value) { this->updateValueFromData(value); },
+            [this]() -> int16_t { return this->getCurrentDataValue(); }
+        ), SL_SCOPE_SCENE, false);
+    }
+#endif
+};
+
+class ConductorChordDegreeParameter : public ConductorChordOffsetParameter {
+public:
+    explicit ConductorChordDegreeParameter(Conductor *conductor)
+        : ConductorChordOffsetParameter(
+              "Chord Degree",
+              [conductor](int16_t offset) { conductor->set_chord_degree_offset((int8_t)offset); },
+              PITCHES_PER_SCALE - 1
+          ) {}
+};
+
+class ConductorChordInversionParameter : public ConductorChordOffsetParameter {
+public:
+    explicit ConductorChordInversionParameter(Conductor *conductor)
+        : ConductorChordOffsetParameter(
+              "Chord Inversion",
+              [conductor](int16_t offset) { conductor->set_chord_inversion_offset((int8_t)offset); },
+              MAX_INVERSIONS
+          ) {}
+};
+
 #endif

@@ -165,9 +165,14 @@ public:
         void set_global_quantise_mode(quantise_mode_t mode) { if (global_quantise_mode == mode) return; global_quantise_mode = mode; notify_harmony_changed(); }
 
         // ── Global chord ─────────────────────────────────────────────────────
-        int8_t      get_chord_degree()    const { return global_chord_identity.degree; }
-        CHORD::Type get_chord_type()      const { return global_chord_identity.type; }
-        int8_t      get_chord_inversion() const { return global_chord_identity.inversion; }
+        // There are two versions of the global chord:
+        //  - the base chord is the one that was set, by the arranger or a menu. The get/set functions
+        //    for degree, type and inversion use it, and it is the one that gets saved.
+        //  - get_chord_identity() is the chord in effect: the base chord plus the degree and inversion
+        //    offsets. Quantisers, arps, displays and harmony-change callbacks all use this one.
+        int8_t      get_chord_degree()    const { return base_chord_identity.degree; }
+        CHORD::Type get_chord_type()      const { return base_chord_identity.type; }
+        int8_t      get_chord_inversion() const { return base_chord_identity.inversion; }
 
         int8_t      get_chord_root()      const { 
             return quantise_get_root_pitch_for_degree(
@@ -177,16 +182,21 @@ public:
             );
         }
 
-        void set_chord_degree(int8_t d)        { if (global_chord_identity.degree    == d)   return; global_chord_identity.degree    = d;   notify_harmony_changed(); }
-        void set_chord_type(CHORD::Type t)     { if (global_chord_identity.type      == t)   return; global_chord_identity.type      = t;   notify_harmony_changed(); }
-        void set_chord_inversion(int8_t inv)   { if (global_chord_identity.inversion == inv) return; global_chord_identity.inversion = inv; notify_harmony_changed(); }
+        void set_chord_degree(int8_t d)        { base_chord_identity.degree    = d;   refresh_global_chord(); }
+        void set_chord_type(CHORD::Type t)     { base_chord_identity.type      = t;   refresh_global_chord(); }
+        void set_chord_inversion(int8_t inv)   { base_chord_identity.inversion = inv; refresh_global_chord(); }
+
+        // Offsets added to whatever the base chord is, for modulation. Degrees wrap around the scale
+        // (7 + 1 = 1); inversions stop at the lowest and highest. No effect when no chord is set.
+        int8_t      get_chord_degree_offset()    const { return chord_degree_offset; }
+        int8_t      get_chord_inversion_offset() const { return chord_inversion_offset; }
+        void set_chord_degree_offset(int8_t offset)    { chord_degree_offset    = offset; refresh_global_chord(); }
+        void set_chord_inversion_offset(int8_t offset) { chord_inversion_offset = offset; refresh_global_chord(); }
 
         const chord_identity_t& get_chord_identity() const { return global_chord_identity; }
         void set_chord_identity(const chord_identity_t& c, bool requantise_immediately = true) { 
-            if (!global_chord_identity.diff(c)) 
-                return; 
-            global_chord_identity = c; 
-            notify_harmony_changed(); 
+            base_chord_identity = c; 
+            refresh_global_chord(); 
         }
 
         // Convenience: quantise a pitch to the current global scale
@@ -319,19 +329,25 @@ public:
                 register_setting(new LSaveableSetting<CHORD::Type>(
                         "Global chord type",
                         "Chord",
-                        &this->global_chord_identity.type
+                        nullptr,
+                        [this](CHORD::Type v) { base_chord_identity.type = v; refresh_global_chord(false); },
+                        [this]() -> CHORD::Type { return base_chord_identity.type; }
                     ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT  // allow global chord type state to be saved at scene or project level, since it's more of a preference setting than a performance setting
                 );
                 register_setting(new LSaveableSetting<int8_t>(
                         "Global chord degree",
                         "Chord",
-                        &this->global_chord_identity.degree
+                        nullptr,
+                        [this](int8_t v) { base_chord_identity.degree = v; refresh_global_chord(false); },
+                        [this]() -> int8_t { return base_chord_identity.degree; }
                     ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT  // allow global chord degree state to be saved at scene or project level, since it's more of a preference setting than a performance setting
                 );
                 register_setting(new LSaveableSetting<int8_t>(
                         "Global chord inversion",
                         "Chord",
-                        &this->global_chord_identity.inversion
+                        nullptr,
+                        [this](int8_t v) { base_chord_identity.inversion = v; refresh_global_chord(false); },
+                        [this]() -> int8_t { return base_chord_identity.inversion; }
                     ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT  // allow global chord inversion state to be saved at scene or project level, since it's more of a preference setting than a performance setting
                 );
             #endif // ENABLE_SCALES
@@ -350,7 +366,29 @@ public:
     #ifdef ENABLE_SCALES
         quantise_mode_t global_quantise_mode = QUANTISE_MODE_NONE;
         scale_identity_t global_scale_identity = {SCALE_MAJOR, SCALE_ROOT_C};
-        chord_identity_t global_chord_identity = {CHORD::TRIAD, -1, 0};
+        chord_identity_t base_chord_identity = {CHORD::TRIAD, -1, 0};      // as set, and as saved
+        chord_identity_t global_chord_identity = {CHORD::TRIAD, -1, 0};    // in effect: don't write to this directly
+        int8_t chord_degree_offset = 0;
+        int8_t chord_inversion_offset = 0;
+
+        // Work out the chord in effect from the base chord and the offsets.
+        void refresh_global_chord(bool notify = true) {
+            chord_identity_t chord = base_chord_identity;
+            if (chord.is_valid_chord()) {
+                if (chord_degree_offset != 0) {
+                    const int steps = (chord.degree - 1 + chord_degree_offset) % PITCHES_PER_SCALE;
+                    chord.degree = (steps + PITCHES_PER_SCALE) % PITCHES_PER_SCALE + 1;
+                }
+                if (chord_inversion_offset != 0)
+                    chord.inversion = constrain(chord.inversion + chord_inversion_offset, 0, MAX_INVERSIONS);
+            }
+
+            if (!global_chord_identity.diff(chord))
+                return;
+            global_chord_identity = chord;
+            if (notify)
+                notify_harmony_changed();
+        }
 
         LinkedList<harmony_change_cb_t> _harmony_callbacks;
 

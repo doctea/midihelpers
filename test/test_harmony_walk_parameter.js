@@ -134,6 +134,35 @@ int main() {
     modulation = 0;
     chord_parameter.update_mixer();
     assert(conductor.get_chord_type() == CHORD::SUS2);
+
+    // Degree and inversion are offsets from the current chord, so the chord itself isn't changed.
+    ConductorChordDegreeParameter degree_parameter(&conductor);
+    ConductorChordInversionParameter inversion_parameter(&conductor);
+    conductor.set_chord_identity({ CHORD::TRIAD, 1, 1 });
+    degree_parameter.update_mixer();
+    inversion_parameter.update_mixer();
+    assert(!conductor.get_chord_identity().diff({ CHORD::TRIAD, 1, 1 }));
+    assert(std::strcmp(degree_parameter.getFormattedValue(), "0") == 0);
+    modulation = 2.0f / 12;    // the degree range is -6 to +6
+    degree_parameter.update_mixer();
+    assert(conductor.get_chord_identity().degree == 3 && conductor.get_chord_degree() == 1);
+    assert(degree_parameter.getCurrentDataValue() == 0);
+    modulation = -1.0f / 8;    // the inversion range is -4 to +4
+    inversion_parameter.update_mixer();
+    assert(conductor.get_chord_identity().inversion == 0 && conductor.get_chord_inversion() == 1);
+    // A new chord that matches the modulated one still gets the offset, in one notification.
+    const int before_new_chord = notifications;
+    conductor.set_chord_identity({ CHORD::TRIAD, 3, 2 });
+    assert(!conductor.get_chord_identity().diff({ CHORD::TRIAD, 5, 1 }));
+    assert(notifications == before_new_chord + 1);
+    // Set by hand with no modulation, it stays as a fixed offset.
+    modulation = 0;
+    degree_parameter.update_mixer();
+    inversion_parameter.update_mixer();
+    assert(!conductor.get_chord_identity().diff({ CHORD::TRIAD, 3, 2 }));
+    inversion_parameter.updateValueFromData(1);
+    assert(conductor.get_chord_identity().inversion == 3);
+    assert(std::strcmp(inversion_parameter.getFormattedValue(), "+1") == 0);
     std::puts("Harmony parameter synchronization checks passed.");
 }
 `;

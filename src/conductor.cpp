@@ -24,6 +24,8 @@ Conductor::Conductor() {
     harmony_parameters->add(new ConductorRootNoteParameter(this));
     harmony_parameters->add(new ConductorModeParameter(this));
     harmony_parameters->add(new ConductorChordTypeParameter(this));
+    harmony_parameters->add(new ConductorChordDegreeParameter(this));
+    harmony_parameters->add(new ConductorChordInversionParameter(this));
 }
 #endif
 

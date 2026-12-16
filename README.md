@@ -28,6 +28,10 @@ Chord inversion N raises the lowest N chord tones by an octave. Notes are return
 
 Without a configured global root, inherited quantisation passes notes through. An explicit root with no global scale type uses the major scale.
 
+# Chord modulation
+
+With `ENABLE_PARAMETERS`, the conductor has "Chord Degree" and "Chord Inversion" parameters. They are offsets from the current global chord, so they follow the chords as they change. Degrees wrap around the scale; inversions stop at the lowest and highest. The chord itself isn't changed, so modulation is never saved into it.
+
 # Harmony walk
 
 The Conductor Harmony page includes a Harmony walk control that cycles through all 420 root and scale combinations. Each adjacent step, including the wraparound, moves one note by one semitone. Root and scale change together.
@@ -98,6 +102,7 @@ These are host checks, not proof of hardware behaviour. The native build also ne
 | `test/native/arranger_test_stubs.cpp` | Global variable definitions needed by saveloadlib and bpm.h |
 | `test/native/test_quantisation.cpp` | Registers the shared standalone quantisation regressions |
 | `test/native/test_chord_player.cpp` | Plays inverted chords through the real `ChordPlayer` and checks its note, bass and topline callbacks |
+| `test/native/test_conductor_chord.cpp` | Checks the conductor's global chord, its degree and inversion offsets, and that only the base chord is saved |
 | `test/test_chord_quantise.cpp` | Scale/chord regression cases and independent reference calculations |
 | `test/native/stubs/native_prelude.h` | Supplies Arduino types and Foundling debug wrappers to C++ sources, without affecting Unity's C files |
 | `test/native/stubs/Arduino.h` | Arduino types (`String`, `SerialStub`, `F()`, `constrain()`) |

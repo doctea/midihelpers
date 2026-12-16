@@ -6,6 +6,10 @@
 #include <unity.h>
 
 #include "Arduino.h"
+
+// ChordPlayer times itself for its debug output; the Arduino stub has no clock.
+static uint32_t millis() { return 0; }
+
 #include "chord_player.h"
 
 namespace {

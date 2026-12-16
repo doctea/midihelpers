@@ -170,7 +170,7 @@ class chord_identity_t {
     int8_t inversion = 0;
     //int8_t velocity = MIDI_MAX_VELOCITY;
 
-    bool diff(chord_identity_t other) {
+    bool diff(chord_identity_t other) const {
         if (
             this->type!=other.type ||
             this->degree!=other.degree ||

@@ -821,11 +821,15 @@ void test_phrase_section_cadence_and_cancellation() {
 
 void test_quantisation();
 void test_chord_player_inversions();
+void test_conductor_chord_offsets();
+void test_conductor_saves_base_chord();
 
 int main(int /*argc*/, char** /*argv*/) {
     UNITY_BEGIN();
     RUN_TEST(test_quantisation);
     RUN_TEST(test_chord_player_inversions);
+    RUN_TEST(test_conductor_chord_offsets);
+    RUN_TEST(test_conductor_saves_base_chord);
     RUN_TEST(test_on_restart_initial_state);
     RUN_TEST(test_phrase_section_waits_for_boundary_and_overrides_playlist);
     RUN_TEST(test_phrase_section_cadence_and_cancellation);

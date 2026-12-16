@@ -691,7 +691,7 @@ class LambdaChordSubMenuItemBar : public SubMenuItemBar {
             inversion_setter_func,
             inversion_getter_func,
             nullptr,
-            0, MAX_INVERSIONS, true
+            0, MAX_INVERSIONS, true, true
         );
         this->add(inversion_selector);
     }
@@ -937,7 +937,7 @@ class HarmonyWalkControl : public LambdaNumberControl<int> {
         const char *label,
         vl::Func<void(int)> setter_func,
         vl::Func<int(void)> getter_func,
-        bool go_back_on_select = false,
+        bool go_back_on_select = true,
         bool direct = true
     ) : LambdaNumberControl<int>(label, setter_func, getter_func, nullptr, 0, HARMONY_WALK_LENGTH - 1, go_back_on_select, direct) {
         this->wrap = true;

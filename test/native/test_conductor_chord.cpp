@@ -1,0 +1,92 @@
+// The conductor's global chord: the base chord that gets set and saved, and the offsets on top of it.
+
+#include <cstring>
+
+#include <unity.h>
+
+#include "Arduino.h"
+using byte = uint8_t;	// for clock.h
+#include "conductor.h"
+
+// Conductor's clock controls aren't used here, but its settings refer to them.
+volatile ClockMode clock_mode = CLOCK_INTERNAL;
+volatile bool playing = false;
+void change_clock_mode(ClockMode) {}
+void clock_start() {}
+void clock_stop() {}
+void clock_continue() {}
+void set_bpm(float) {}
+float get_bpm() { return 120.0f; }
+
+static void check_chord(const chord_identity_t &chord, int degree, int inversion) {
+	TEST_ASSERT_EQUAL_INT(degree, chord.degree);
+	TEST_ASSERT_EQUAL_INT(inversion, chord.inversion);
+}
+
+void test_conductor_chord_offsets() {
+	Conductor conductor;
+	int notifications = 0;
+	conductor.register_harmony_change_callback(
+		[&](const scale_identity_t &, const chord_identity_t &) { ++notifications; }
+	);
+
+	// no chord set: offsets do nothing
+	conductor.set_chord_degree_offset(2);
+	check_chord(conductor.get_chord_identity(), -1, 0);
+	TEST_ASSERT_EQUAL_INT(0, notifications);
+
+	// a new chord arrives with its offset already added, in one change
+	conductor.set_chord_identity({ CHORD::TRIAD, 1, 1 });
+	check_chord(conductor.get_chord_identity(), 3, 1);
+	check_chord(get_global_chord_identity(), 3, 1);
+	TEST_ASSERT_EQUAL_INT(1, conductor.get_chord_degree());
+	TEST_ASSERT_EQUAL_INT(1, notifications);
+
+	// a chord that matches the one in effect is still a new base chord
+	conductor.set_chord_identity({ CHORD::TRIAD, 3, 1 });
+	check_chord(conductor.get_chord_identity(), 5, 1);
+
+	// degrees wrap both ways; inversions stop at the ends
+	conductor.set_chord_degree(7);
+	TEST_ASSERT_EQUAL_INT(2, conductor.get_chord_identity().degree);
+	conductor.set_chord_degree(1);
+	conductor.set_chord_degree_offset(-1);
+	TEST_ASSERT_EQUAL_INT(7, conductor.get_chord_identity().degree);
+	conductor.set_chord_inversion_offset(-4);
+	TEST_ASSERT_EQUAL_INT(0, conductor.get_chord_identity().inversion);
+	conductor.set_chord_inversion_offset(4);
+	TEST_ASSERT_EQUAL_INT(MAX_INVERSIONS, conductor.get_chord_identity().inversion);
+
+	// back to zero gives the base chord again
+	conductor.set_chord_degree_offset(0);
+	conductor.set_chord_inversion_offset(0);
+	check_chord(conductor.get_chord_identity(), 1, 1);
+
+	set_global_scale_identity_target(nullptr);
+	set_global_chord_identity_target(nullptr);
+}
+
+void test_conductor_saves_base_chord() {
+	Conductor conductor;
+	conductor.setup_saveable_settings();
+	conductor.set_chord_identity({ CHORD::TRIAD, 1, 0 });
+	conductor.set_chord_degree_offset(3);
+	conductor.set_chord_inversion_offset(2);
+
+	int chord_settings = 0;
+	for (int index = 0; index < conductor.setting_count; ++index) {
+		const char *line = conductor.settings[index].setting->get_line();
+		if (std::strstr(line, "chord degree=") || std::strstr(line, "chord_degree=")) {
+			TEST_ASSERT_EQUAL_STRING("1", std::strchr(line, '=') + 1);
+			++chord_settings;
+		}
+		if (std::strstr(line, "chord inversion=") || std::strstr(line, "chord_inversion=")) {
+			TEST_ASSERT_EQUAL_STRING("0", std::strchr(line, '=') + 1);
+			++chord_settings;
+		}
+	}
+	TEST_ASSERT_EQUAL_INT(4, chord_settings);
+
+	set_global_scale_identity_target(nullptr);
+	set_global_chord_identity_target(nullptr);
+}
