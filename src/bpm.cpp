@@ -50,6 +50,11 @@ bool is_bpm_on_multiplier(unsigned long ticks, float multiplier, unsigned long o
 }
 
 void set_bpm(float new_bpm) {
+  // written so that NaN fails too
+  if (!(new_bpm >= BPM_ACCEPTED_MINIMUM && new_bpm <= BPM_ACCEPTED_MAXIMUM)) {
+    Warn_printf("set_bpm: ignored tempo %.1f, outside %.0f-%.0f BPM\n", new_bpm, BPM_ACCEPTED_MINIMUM, BPM_ACCEPTED_MAXIMUM);
+    return;
+  }
   if (bpm_current!=new_bpm) {
     bpm_current = new_bpm;
     #ifdef USE_UCLOCK

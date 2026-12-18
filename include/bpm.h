@@ -13,6 +13,16 @@
 #define BPM_MINIMUM   60.0
 #define BPM_MAXIMUM   180.0
 
+// The tempos set_bpm() accepts (the same range as uClock's MIN_BPM / MAX_BPM). Anything else,
+// eg a corrupted value in a saved file, is ignored, so bpm_current and micros_per_tick always
+// match the clock. (BPM_MINIMUM / BPM_MAXIMUM above are the range controllers offer.)
+#ifndef BPM_ACCEPTED_MINIMUM
+  #define BPM_ACCEPTED_MINIMUM  1.0f
+#endif
+#ifndef BPM_ACCEPTED_MAXIMUM
+  #define BPM_ACCEPTED_MAXIMUM  500.0f
+#endif
+
 #ifdef ENABLE_TIME_SIGNATURE
 
   // Forward declarations so set_time_signature() (below) can capture ticks.
