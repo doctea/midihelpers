@@ -123,50 +123,30 @@ public:
           ) {}
 };
 
-class ConductorChordTypeParameter : public ConductorHarmonyParameter<int16_t> {
+// What the conductor's chord parameters share: a range that's saved with the scene.
+class ConductorChordParameterBase : public LDataParameter<int16_t> {
 public:
-    explicit ConductorChordTypeParameter(Conductor *conductor)
-        : ConductorHarmonyParameter<int16_t>(
-              conductor,
-              "Chord Type",
-              [conductor]() -> int16_t { return (int16_t)conductor->get_chord_type(); },
-              [conductor](int16_t value) { conductor->set_chord_type((CHORD::Type)value); },
-              0,
-              NUMBER_CHORDS - 1,
-              [](int16_t value) -> const char * {
-                  return value >= 0 && value < (int16_t)NUMBER_CHORDS ? chords[value].label : "--";
-              }
-          ) {}
-};
-
-// Moves the current chord's degree or inversion up or down from wherever it is, so it follows the chords
-// as they change. 0 leaves the chord alone. Can be modulated, or set by hand as a fixed offset.
-class ConductorChordOffsetParameter : public LDataParameter<int16_t> {
-    static const char *format_offset(int16_t value) {
-        static char text[8];
-        snprintf(text, sizeof(text), value == 0 ? "%d" : "%+d", (int)value);
-        return text;
-    }
-
-public:
-    ConductorChordOffsetParameter(
+    ConductorChordParameterBase(
         const char *label,
         vl::Func<void(int16_t)> setter_func,
-        int16_t largest_offset
+        vl::Func<int16_t(void)> getter_func,
+        int16_t minimum,
+        int16_t maximum
     )
         : LDataParameter<int16_t>(
               label,
               setter_func,
-              []() -> int16_t { return 0; },
-              -largest_offset,
-              largest_offset
-          ) {
-        this->setInitialValueFromData(0);
-    }
+              getter_func,
+              minimum,
+              maximum
+          ) {}
 
-    const char *getFormattedValue() override { return format_offset(this->getCurrentDataValue()); }
-    const char *getFormattedValue(float normal) override { return format_offset(this->normalToData(normal)); }
-    const char *getFormattedLimit(float value) override { return format_offset((int16_t)value); }
+    float dataToNormal(int16_t value) override {
+        // a range with only one value in it would divide by zero
+        if (this->get_effective_minimum_data_value() == this->get_effective_maximum_data_value())
+            return 0.0f;
+        return LDataParameter<int16_t>::dataToNormal(value);
+    }
 
 #ifdef ENABLE_STORAGE
     void setup_saveable_settings() override {
@@ -181,6 +161,135 @@ public:
             [this](int16_t value) { this->setRangeMaximumLimit(value); },
             [this]() -> int16_t { return this->getRangeMaximumLimit(); }
         ), SL_SCOPE_SCENE, false);
+    }
+#endif
+};
+
+// Chord Type shows and sets the current chord's type, like the Global Chord menu. Modulation moves the
+// type up or down from there, within the range, without changing the chord itself. So a new chord
+// arrives already modulated, and the modulated type is never saved.
+class ConductorChordTypeParameter : public ConductorChordParameterBase {
+    Conductor *conductor;
+
+    static const char *format_type(int16_t type) {
+        if (
+            type < 0
+            || type >= (int16_t)NUMBER_CHORDS
+        )
+            return "--";
+        return chords[type].label;
+    }
+
+public:
+    explicit ConductorChordTypeParameter(Conductor *conductor)
+        : ConductorChordParameterBase(
+              "Chord Type",
+              [conductor](int16_t type) { conductor->set_chord_type((CHORD::Type)type); },
+              [conductor]() -> int16_t { return (int16_t)conductor->get_chord_type(); },
+              0,
+              NUMBER_CHORDS - 1
+          ),
+          conductor(conductor) {
+        this->setInitialValueFromData(conductor->get_chord_type());
+        // follow the chord's type when something else changes it
+        conductor->register_harmony_change_callback([this](const scale_identity_t &, const chord_identity_t &) {
+            const int16_t type = this->conductor->get_chord_type();
+            if (type != this->getCurrentDataValue())
+                this->setInitialValueFromData(type);
+        });
+    }
+
+    const char *getFormattedValue() override { return format_type(this->getCurrentDataValue()); }
+    const char *getFormattedValue(float normal) override { return format_type(this->normalToData(normal)); }
+    const char *getFormattedLimit(float value) override { return format_type((int16_t)value); }
+
+    // Called for a change by hand and for modulation. The modulation goes to the conductor as a number of
+    // steps, so it doesn't depend on which chord is playing.
+    void sendCurrentTargetValue() override {
+        const int16_t type = this->getCurrentDataValue();
+        if (
+            type != this->conductor->get_chord_type()
+            && type >= 0
+            && type < (int16_t)NUMBER_CHORDS
+        )
+            this->conductor->set_chord_type((CHORD::Type)type);
+
+        // for the display of where modulation has taken it
+        const float position = this->constrainNormal(this->getCurrentNormalValue() + this->modulateNormalValue);
+        this->lastModulatedNormalValue = position;
+        this->lastOutputNormalValue = position;
+        this->lastRealOutputNormalValue = position;
+        this->initial_output_pending = false;
+
+        const int16_t lowest = this->get_effective_minimum_data_value();
+        const int16_t highest = this->get_effective_maximum_data_value();
+        const int steps = (int)roundf(this->modulateNormalValue * (float)(highest - lowest));
+        this->conductor->set_chord_type_modulation(steps, lowest, highest);
+    }
+
+    // the range moved: send the modulation again, with the new range
+    void setRangeMinimumLimit(float value) override {
+        ConductorChordParameterBase::setRangeMinimumLimit(value);
+        this->setInitialValueFromData(this->getCurrentDataValue());
+        this->initial_output_pending = true;
+    }
+    void setRangeMaximumLimit(float value) override {
+        ConductorChordParameterBase::setRangeMaximumLimit(value);
+        this->setInitialValueFromData(this->getCurrentDataValue());
+        this->initial_output_pending = true;
+    }
+};
+
+// Moves the current chord's degree or inversion up or down from wherever it is, so it follows the chords
+// as they change. 0 leaves the chord alone. Can be modulated, or set by hand as a fixed offset.
+class ConductorChordOffsetParameter : public ConductorChordParameterBase {
+    static const char *format_offset(int16_t value) {
+        static char text[8];
+        snprintf(text, sizeof(text), value == 0 ? "%d" : "%+d", (int)value);
+        return text;
+    }
+
+    // Values are stored as a position within the range, so without this, changing the range would move
+    // the hand-set offset (eg 0 would become +3 when the range changes from -6..+6 to 0..+6).
+    void keep_offset_in_new_range(int16_t offset) {
+        this->setInitialValueFromData(this->constrainDataToRange(offset));
+        this->initial_output_pending = true;
+    }
+
+public:
+    ConductorChordOffsetParameter(
+        const char *label,
+        vl::Func<void(int16_t)> setter_func,
+        int16_t largest_offset
+    )
+        : ConductorChordParameterBase(
+              label,
+              setter_func,
+              []() -> int16_t { return 0; },
+              -largest_offset,
+              largest_offset
+          ) {
+        this->setInitialValueFromData(0);
+    }
+
+    const char *getFormattedValue() override { return format_offset(this->getCurrentDataValue()); }
+    const char *getFormattedValue(float normal) override { return format_offset(this->normalToData(normal)); }
+    const char *getFormattedLimit(float value) override { return format_offset((int16_t)value); }
+
+    void setRangeMinimumLimit(float value) override {
+        const int16_t offset = this->getCurrentDataValue();
+        ConductorChordParameterBase::setRangeMinimumLimit(value);
+        keep_offset_in_new_range(offset);
+    }
+    void setRangeMaximumLimit(float value) override {
+        const int16_t offset = this->getCurrentDataValue();
+        ConductorChordParameterBase::setRangeMaximumLimit(value);
+        keep_offset_in_new_range(offset);
+    }
+
+#ifdef ENABLE_STORAGE
+    void setup_saveable_settings() override {
+        ConductorChordParameterBase::setup_saveable_settings();
         // the offset set by hand, without any modulation
         this->register_setting(new LSaveableSetting<int16_t>(
             "offset", "Chord", nullptr,

@@ -56,6 +56,9 @@ class NoteTracker {
 
     bool held_note_off(int8_t note) {
       if (is_valid_note(note)) {
+        // not held: leave the count alone, or it could reach zero while other notes are still held
+        if (held_notes[note].refcount <= 0)
+          return true;
         held_note_count--;
         if (held_note_count < 0) {
           held_note_count = 0;

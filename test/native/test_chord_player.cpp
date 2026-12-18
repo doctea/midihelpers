@@ -1,6 +1,7 @@
 // Plays chords through the real ChordPlayer and checks what reaches its callbacks.
 
 #include <cstdio>
+#include <string>
 #include <vector>
 
 #include <unity.h>
@@ -65,4 +66,62 @@ void test_chord_player_inversions() {
 		TEST_ASSERT_EQUAL_INT(expected[inversion][2], played[inversion].topline);
 		TEST_ASSERT_TRUE(played[inversion].notes_on == played[inversion].notes_off);
 	}
+}
+
+// Inverted octave chords put two tones on the same pitch (Oct+1 inverted once is the same note twice).
+// The player plays such a pitch once, so it must stop it once too.
+void test_chord_player_octave_inversions() {
+	const CHORD::Type types[] = { CHORD::OCTAVE_1, CHORD::OCTAVE_2, CHORD::OCTAVE_3 };
+	for (CHORD::Type type : types) {
+		for (int inversion = 0; inversion <= MAX_INVERSIONS; ++inversion) {
+			PlayedChord played = play_and_stop(60, type, inversion);
+			std::printf("%s, inversion %d: %d notes on, %d notes off\n",
+				chords[type].label, inversion, (int)played.notes_on.size(), (int)played.notes_off.size());
+			TEST_ASSERT_TRUE(played.notes_on == played.notes_off);
+		}
+	}
+}
+
+// With retriggering off, a chord change leaves notes that are in both chords playing, and sends all
+// the note offs before the note ons.
+void test_chord_player_keeps_held_notes() {
+	std::vector<std::string> events;
+	auto log = [&](const char *kind) {
+		return [&events, kind](int8_t, int8_t note, int8_t) { events.push_back(std::string(kind) + std::to_string(note)); };
+	};
+	ChordPlayer player(log("on "), log("off "), log("bass on "), log("bass off "), log("top on "), log("top off "));
+	player.set_scale_root(SCALE_ROOT_C);
+	player.set_scale(SCALE_MAJOR);
+	player.set_retrigger_held_notes(false);
+
+	player.play_chord(60, CHORD::TRIAD, 0);    // C E G
+	events.clear();
+	player.play_chord(57, CHORD::TRIAD, 0);    // A C E: G goes, A comes, C and E stay
+	const std::vector<std::string> change = {
+		"off 67", "bass off 60", "top off 67", "on 57", "bass on 57", "top on 64"
+	};
+	TEST_ASSERT_TRUE(events == change);
+
+	events.clear();
+	player.play_chord(57, CHORD::TRIAD, 0);    // the same chord again: nothing to send
+	TEST_ASSERT_EQUAL_INT(0, events.size());
+
+	events.clear();
+	player.play_chord(60, CHORD::TRIAD, 1);    // E G C: the C moves up an octave, E stays
+	const std::vector<std::string> inverted = {
+		"off 57", "off 60", "bass off 57", "top off 64", "on 67", "on 72", "bass on 64", "top on 72"
+	};
+	TEST_ASSERT_TRUE(events == inverted);
+
+	events.clear();
+	player.stop_chord();
+	const std::vector<std::string> stopped = { "off 64", "off 67", "off 72", "bass off 64", "top off 72" };
+	TEST_ASSERT_TRUE(events == stopped);
+
+	// with retriggering on (the default), every note is stopped and played again
+	player.set_retrigger_held_notes(true);
+	player.play_chord(60, CHORD::TRIAD, 0);
+	events.clear();
+	player.play_chord(60, CHORD::TRIAD, 0);
+	TEST_ASSERT_EQUAL_INT(10, events.size());
 }

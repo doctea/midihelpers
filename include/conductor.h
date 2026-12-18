@@ -168,8 +168,8 @@ public:
         // There are two versions of the global chord:
         //  - the base chord is the one that was set, by the arranger or a menu. The get/set functions
         //    for degree, type and inversion use it, and it is the one that gets saved.
-        //  - get_chord_identity() is the chord in effect: the base chord plus the degree and inversion
-        //    offsets. Quantisers, arps, displays and harmony-change callbacks all use this one.
+        //  - get_chord_identity() is the chord in effect: the base chord plus the type modulation and the
+        //    degree and inversion offsets. Quantisers, arps, displays and harmony-change callbacks all use this one.
         int8_t      get_chord_degree()    const { return base_chord_identity.degree; }
         CHORD::Type get_chord_type()      const { return base_chord_identity.type; }
         int8_t      get_chord_inversion() const { return base_chord_identity.inversion; }
@@ -192,6 +192,21 @@ public:
         int8_t      get_chord_inversion_offset() const { return chord_inversion_offset; }
         void set_chord_degree_offset(int8_t offset)    { chord_degree_offset    = offset; refresh_global_chord(); }
         void set_chord_inversion_offset(int8_t offset) { chord_inversion_offset = offset; refresh_global_chord(); }
+
+        // Chord type modulation: moves the base chord's type by this many steps, staying within
+        // lowest..highest (the modulation range). The base type is pulled into the range first.
+        // 0 steps leaves the type alone, even if it's outside the range.
+        int8_t get_chord_type_modulation() const { return chord_type_modulation; }
+        void set_chord_type_modulation(
+            int8_t steps,
+            int8_t lowest,
+            int8_t highest
+        ) {
+            chord_type_modulation = steps;
+            chord_type_lowest = lowest;
+            chord_type_highest = highest;
+            refresh_global_chord();
+        }
 
         const chord_identity_t& get_chord_identity() const { return global_chord_identity; }
         void set_chord_identity(const chord_identity_t& c, bool requantise_immediately = true) { 
@@ -368,17 +383,31 @@ public:
         scale_identity_t global_scale_identity = {SCALE_MAJOR, SCALE_ROOT_C};
         chord_identity_t base_chord_identity = {CHORD::TRIAD, -1, 0};      // as set, and as saved
         chord_identity_t global_chord_identity = {CHORD::TRIAD, -1, 0};    // in effect: don't write to this directly
+        int8_t chord_type_modulation = 0;
+        int8_t chord_type_lowest = 0;
+        int8_t chord_type_highest = NUMBER_CHORDS - 1;
         int8_t chord_degree_offset = 0;
         int8_t chord_inversion_offset = 0;
+
+        // Wrap a value that may be below 0 into 0..count-1.
+        static int wrap_chord_value(int value, int count) {
+            return ((value % count) + count) % count;
+        }
 
         // Work out the chord in effect from the base chord and the offsets.
         void refresh_global_chord(bool notify = true) {
             chord_identity_t chord = base_chord_identity;
             if (chord.is_valid_chord()) {
-                if (chord_degree_offset != 0) {
-                    const int steps = (chord.degree - 1 + chord_degree_offset) % PITCHES_PER_SCALE;
-                    chord.degree = (steps + PITCHES_PER_SCALE) % PITCHES_PER_SCALE + 1;
+                const bool is_listed_type = chord.type >= 0 && chord.type < (int)NUMBER_CHORDS;
+                if (
+                    chord_type_modulation != 0
+                    && is_listed_type
+                ) {
+                    const int type = constrain(chord.type, chord_type_lowest, chord_type_highest);
+                    chord.type = constrain(type + chord_type_modulation, chord_type_lowest, chord_type_highest);
                 }
+                if (chord_degree_offset != 0)
+                    chord.degree = wrap_chord_value(chord.degree - 1 + chord_degree_offset, PITCHES_PER_SCALE) + 1;
                 if (chord_inversion_offset != 0)
                     chord.inversion = constrain(chord.inversion + chord_inversion_offset, 0, MAX_INVERSIONS);
             }

@@ -68,6 +68,17 @@ class ChordPlayer
         #endif
 
         bool quantise = false, play_chords = false;
+
+        // When a chord changes while one is playing: true stops every note and plays the new chord
+        // (the original behaviour); false leaves notes that are in both chords playing, including the
+        // bass and topline notes, and only stops and starts the ones that differ.
+        bool retrigger_held_notes = true;
+        void set_retrigger_held_notes(bool retrigger) {
+            this->retrigger_held_notes = retrigger;
+        }
+        bool is_retrigger_held_notes() {
+            return this->retrigger_held_notes;
+        }
         scale_index_t scale = SCALE_GLOBAL; //SCALE::MAJOR;
         int8_t scale_root = SCALE_GLOBAL_ROOT; //-1; //SCALE_ROOT_C;
  
@@ -219,8 +230,109 @@ class ChordPlayer
             int8_t pitch = quantise_get_root_pitch_for_degree(chord.degree);
             this->play_chord(pitch, chord.type, chord.inversion, velocity);
         }
+        // Works out a chord's notes, lowest first. A note that repeats the one before it is left out
+        // (inverted octave chords can put two tones on one pitch), as NOTE_OFF.
+        void get_chord_pitches(
+            int8_t pitch,
+            CHORD::Type chord_number,
+            int8_t inversion,
+            int8_t pitches[PITCHES_PER_CHORD]
+        ) {
+            int8_t previous_note = NOTE_OFF;
+            for (size_t i = 0 ; i < PITCHES_PER_CHORD ; i++)
+                pitches[i] = NOTE_OFF;
+            for (size_t i = 0 ; i < PITCHES_PER_CHORD ; i++) {
+                const int8_t note = get_quantise_pitch_chord_note(
+                    pitch,
+                    chord_number,
+                    i,
+                    this->get_scale_root(),
+                    this->get_scale(),
+                    inversion,
+                    true,
+                    this->debug
+                );
+                if (note < 0)
+                    break;
+                if (note != previous_note)
+                    pitches[i] = note;
+                previous_note = note;
+            }
+        }
+
+        static bool chord_has_pitch(const int8_t pitches[PITCHES_PER_CHORD], int8_t note) {
+            for (size_t i = 0 ; i < PITCHES_PER_CHORD ; i++)
+                if (pitches[i] == note)
+                    return true;
+            return false;
+        }
+
+        // Moves from the chord that's playing to a new one, leaving notes that are in both playing.
+        // All the note offs go before the note ons, for mono synths.
+        void change_chord_keeping_held_notes(int8_t pitch, CHORD::Type chord_number, int8_t inversion, uint8_t velocity) {
+            int8_t new_pitches[PITCHES_PER_CHORD];
+            this->get_chord_pitches(pitch, chord_number, inversion, new_pitches);
+
+            int8_t new_bass = NOTE_OFF;
+            int8_t new_topline = NOTE_OFF;
+            for (size_t i = 0 ; i < PITCHES_PER_CHORD ; i++) {
+                const int8_t note = new_pitches[i];
+                if (!is_valid_note(note))
+                    continue;
+                if (!is_valid_note(new_bass) || note < new_bass)
+                    new_bass = note;
+                if (note > new_topline)
+                    new_topline = note;
+            }
+
+            chord_instance_t old_chord = this->current_chord_data;
+            for (size_t i = 0 ; i < PITCHES_PER_CHORD ; i++) {
+                const int8_t note = old_chord.pitches[i];
+                if (
+                    is_valid_note(note)
+                    && !chord_has_pitch(new_pitches, note)
+                )
+                    receive_note_off(channel, note, 0);
+            }
+            const bool bass_changed = new_bass != this->current_bass_note;
+            const bool topline_changed = new_topline != this->current_topline_note;
+            if (bass_changed)
+                stop_bass_note();
+            if (topline_changed)
+                stop_topline_note();
+
+            for (size_t i = 0 ; i < PITCHES_PER_CHORD ; i++) {
+                const int8_t note = new_pitches[i];
+                if (
+                    is_valid_note(note)
+                    && !chord_has_pitch(old_chord.pitches, note)
+                )
+                    receive_note_on(channel, note, velocity);
+            }
+            if (bass_changed)
+                play_bass_note(new_bass, velocity);
+            if (topline_changed)
+                play_topline_note(new_topline, velocity);
+
+            this->last_chord = this->current_chord;
+            this->last_chord_data = old_chord;
+            this->current_chord_data.clear();
+            this->current_chord_data.set(chord_number, pitch, inversion, velocity);
+            for (size_t i = 0 ; i < PITCHES_PER_CHORD ; i++)
+                this->current_chord_data.set_pitch(i, new_pitches[i]);
+            this->current_chord = chord_number;
+            this->is_playing_chord = true;
+        }
+
         void play_chord(int8_t pitch, CHORD::Type chord_number = CHORD::TRIAD, int8_t inversion = 0, uint8_t velocity = MIDI_MAX_VELOCITY) {
             if (debug) Serial_printf("\t--- play_chord: playing chord for %i (%s) - chord type %s, inversion %i\n", pitch, get_note_name_c(pitch), chords[chord_number].label, inversion);
+            if (
+                is_playing_chord
+                && !this->retrigger_held_notes
+            ) {
+                this->change_chord_keeping_held_notes(pitch, chord_number, inversion, velocity);
+                return;
+            }
             if (is_playing_chord)
                 this->stop_chord(this->current_chord_data);
             int8_t n = -1;
@@ -247,9 +359,10 @@ class ChordPlayer
                     )) >= 0) ; 
                 i++
             ) {
-                this->current_chord_data.set_pitch(i, n);
                 if (debug) Serial_printf("\t\tPlaying note\t[%i/%i]: %i\t(%s)\n", i+1, PITCHES_PER_CHORD, n, get_note_name_c(n));
                 if (n!=previously_played_note) {
+                    // only notes actually played are kept, as stop_chord() sends a note off for each one
+                    this->current_chord_data.set_pitch(i, n);
                     receive_note_on(channel, n, velocity);
                     if (is_valid_note(n) && n < bass_note)
                         bass_note = n;

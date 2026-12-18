@@ -125,15 +125,34 @@ int main() {
     mode_parameter.update_mixer();
     assert(conductor.get_scale_type() == third_mode);
 
-    conductor.set_chord_type(CHORD::SUS2);
+    // Chord Type follows the chord's type and shows its name.
+    conductor.set_chord_identity({ CHORD::SUS2, 1, 0 });
     assert(chord_parameter.getCurrentDataValue() == CHORD::SUS2);
-    modulation = 1.0f / (NUMBER_CHORDS - 1);
+    assert(std::strcmp(chord_parameter.getFormattedValue(), "Sus 2") == 0);
+    // Modulation moves the type in effect, not the chord's own type.
+    modulation = 1.0f / 7;    // the range is 0 to 7
     chord_parameter.update_mixer();
-    assert(conductor.get_chord_type() == CHORD::SUS4);
+    assert(conductor.get_chord_identity().type == CHORD::SUS4 && conductor.get_chord_type() == CHORD::SUS2);
     assert(chord_parameter.getCurrentDataValue() == CHORD::SUS2);
+    assert(std::strcmp(chord_parameter.getFormattedValue(chord_parameter.getLastOutputNormalValue()), "Sus 4") == 0);
+    // A new chord arrives already modulated, in one notification.
+    int before_new_chord = notifications;
+    conductor.set_chord_identity({ CHORD::TRIAD, 2, 0 });
+    assert(conductor.get_chord_identity().type == CHORD::SUS2);
+    assert(notifications == before_new_chord + 1);
+    assert(chord_parameter.getCurrentDataValue() == CHORD::TRIAD);
+    // The range limits where modulation can take it.
+    chord_parameter.setRangeMaximumLimit(2);
+    modulation = 0.5f;    // one step of the 0 to 2 range
+    chord_parameter.update_mixer();
+    conductor.set_chord_type(CHORD::SEVENTH);
+    assert(conductor.get_chord_identity().type == CHORD::SUS4 && conductor.get_chord_type() == CHORD::SEVENTH);
+    // Set by hand, it changes the chord's own type.
     modulation = 0;
+    chord_parameter.setRangeMaximumLimit(NUMBER_CHORDS - 1);
     chord_parameter.update_mixer();
-    assert(conductor.get_chord_type() == CHORD::SUS2);
+    chord_parameter.updateValueFromData(CHORD::NINTH);
+    assert(conductor.get_chord_type() == CHORD::NINTH && conductor.get_chord_identity().type == CHORD::NINTH);
 
     // Degree and inversion are offsets from the current chord, so the chord itself isn't changed.
     ConductorChordDegreeParameter degree_parameter(&conductor);
@@ -151,7 +170,7 @@ int main() {
     inversion_parameter.update_mixer();
     assert(conductor.get_chord_identity().inversion == 0 && conductor.get_chord_inversion() == 1);
     // A new chord that matches the modulated one still gets the offset, in one notification.
-    const int before_new_chord = notifications;
+    before_new_chord = notifications;
     conductor.set_chord_identity({ CHORD::TRIAD, 3, 2 });
     assert(!conductor.get_chord_identity().diff({ CHORD::TRIAD, 5, 1 }));
     assert(notifications == before_new_chord + 1);

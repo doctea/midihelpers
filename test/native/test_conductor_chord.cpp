@@ -57,7 +57,30 @@ void test_conductor_chord_offsets() {
 	conductor.set_chord_inversion_offset(4);
 	TEST_ASSERT_EQUAL_INT(MAX_INVERSIONS, conductor.get_chord_identity().inversion);
 
+	// type modulation moves the base type within the range, and leaves the base type alone
+	conductor.set_chord_type(CHORD::SUS2);
+	conductor.set_chord_type_modulation(2, 0, 4);
+	TEST_ASSERT_EQUAL_INT(CHORD::SEVENTH, conductor.get_chord_identity().type);
+	TEST_ASSERT_EQUAL_INT(CHORD::SUS2, conductor.get_chord_type());
+	conductor.set_chord_type_modulation(5, 0, 4);
+	TEST_ASSERT_EQUAL_INT(CHORD::NINTH, conductor.get_chord_identity().type);
+	conductor.set_chord_type_modulation(-5, 0, 4);
+	TEST_ASSERT_EQUAL_INT(CHORD::TRIAD, conductor.get_chord_identity().type);
+	// a base type outside the range is pulled into it first
+	conductor.set_chord_type(CHORD::OCTAVE_1);
+	conductor.set_chord_type_modulation(-1, 0, 4);
+	TEST_ASSERT_EQUAL_INT(CHORD::SEVENTH, conductor.get_chord_identity().type);
+	// no modulation: the type stays as it is, even outside the range
+	conductor.set_chord_type_modulation(0, 0, 4);
+	TEST_ASSERT_EQUAL_INT(CHORD::OCTAVE_1, conductor.get_chord_identity().type);
+	conductor.set_chord_type(CHORD::NONE);
+	conductor.set_chord_type_modulation(1, 0, 4);
+	TEST_ASSERT_EQUAL_INT(CHORD::NONE, conductor.get_chord_identity().type);
+	conductor.set_chord_type(CHORD::TRIAD);
+
 	// back to zero gives the base chord again
+	conductor.set_chord_type_modulation(0, 0, NUMBER_CHORDS - 1);
+	TEST_ASSERT_EQUAL_INT(CHORD::TRIAD, conductor.get_chord_identity().type);
 	conductor.set_chord_degree_offset(0);
 	conductor.set_chord_inversion_offset(0);
 	check_chord(conductor.get_chord_identity(), 1, 1);
@@ -70,6 +93,7 @@ void test_conductor_saves_base_chord() {
 	Conductor conductor;
 	conductor.setup_saveable_settings();
 	conductor.set_chord_identity({ CHORD::TRIAD, 1, 0 });
+	conductor.set_chord_type_modulation(2, 0, NUMBER_CHORDS - 1);
 	conductor.set_chord_degree_offset(3);
 	conductor.set_chord_inversion_offset(2);
 
@@ -80,12 +104,16 @@ void test_conductor_saves_base_chord() {
 			TEST_ASSERT_EQUAL_STRING("1", std::strchr(line, '=') + 1);
 			++chord_settings;
 		}
+		if (std::strstr(line, "chord type=") || std::strstr(line, "chord_type=")) {
+			TEST_ASSERT_EQUAL_STRING("0", std::strchr(line, '=') + 1);
+			++chord_settings;
+		}
 		if (std::strstr(line, "chord inversion=") || std::strstr(line, "chord_inversion=")) {
 			TEST_ASSERT_EQUAL_STRING("0", std::strchr(line, '=') + 1);
 			++chord_settings;
 		}
 	}
-	TEST_ASSERT_EQUAL_INT(4, chord_settings);
+	TEST_ASSERT_EQUAL_INT(6, chord_settings);
 
 	set_global_scale_identity_target(nullptr);
 	set_global_chord_identity_target(nullptr);

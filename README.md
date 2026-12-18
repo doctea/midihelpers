@@ -30,7 +30,10 @@ Without a configured global root, inherited quantisation passes notes through. A
 
 # Chord modulation
 
-With `ENABLE_PARAMETERS`, the conductor has "Chord Degree" and "Chord Inversion" parameters. They are offsets from the current global chord, so they follow the chords as they change. Degrees wrap around the scale; inversions stop at the lowest and highest. The chord itself isn't changed, so modulation is never saved into it.
+With `ENABLE_PARAMETERS`, the conductor has "Chord Type", "Chord Degree" and "Chord Inversion" parameters. Modulating them changes the chord in effect but not the global chord itself, so modulation is never saved into it, and each new chord arrives already modulated.
+
+- **Chord Type** shows and sets the current chord's type. Modulation moves it up or down the list from there, staying within the range.
+- **Chord Degree** and **Chord Inversion** are offsets from the current chord, with 0 in the middle. Degrees wrap around the scale; inversions stop at the lowest and highest. Set by hand, they apply to every chord.
 
 # Harmony walk
 
@@ -38,7 +41,7 @@ The Conductor Harmony page includes a Harmony walk control that cycles through a
 
 Define `SCALE_SELECTOR_SMOOTH_ORDER` to order the ordinary scale selector so adjacent modes differ by one semitone while keeping the root fixed. This is off by default and does not change scale IDs.
 
-Nexus6 exposes Conductor's Harmony walk, root note, mode, and chord type as modulatable parameters in the Harmony page's low-memory parameter controls. Each parameter follows external edits to its value; mode uses the active scale-selector ordering. With storage enabled, modulation slots and ranges are scene settings, while the Conductor's root, mode, and chord remain project settings. Per-scene harmony itself is not implemented.
+Nexus6 exposes Conductor's Harmony walk, root note, and mode as modulatable parameters in the Harmony page's low-memory parameter controls. Each parameter follows external edits to its value; mode uses the active scale-selector ordering. With storage enabled, modulation slots and ranges are scene settings, while the Conductor's root, mode, and chord remain project settings. Per-scene harmony itself is not implemented.
 
 # Requirements
 
