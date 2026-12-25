@@ -505,7 +505,12 @@ int8_t get_quantise_pitch_chord_note(
 ) {
 	//bool debug = false; //true;
 
-	if (note_of_chord>=PITCHES_PER_CHORD || chords[chord_number].degree_number[note_of_chord]==-1)
+	// GLOBAL (-1) and NONE (8) aren't rows of chords[], so resolve and check before indexing it
+	chord_number = get_effective_chord_type(chord_number);
+	if (chord_number < 0 || chord_number >= CHORD::NONE)
+		return NOTE_OFF;
+
+	if (note_of_chord < 0 || note_of_chord>=PITCHES_PER_CHORD || chords[chord_number].degree_number[note_of_chord]==-1)
 		return -1;
 
 	scale_root = get_effective_scale_root(scale_root);
