@@ -184,6 +184,8 @@ class chord_identity_t {
     }
 
     const char *get_name() {
+        if (type < 0 || type >= CHORD::NONE)    // GLOBAL and NONE aren't rows of chords[]
+            return "---";
         return chords[type].label;
     }
 
@@ -291,6 +293,8 @@ class chord_instance_t {
     }
 
     const char *get_label() {
+        if (chord.type < 0 || chord.type >= CHORD::NONE)    // e.g. after clear(), which sets NONE
+            return "---";
         return chords[chord.type].label;
     }
     // Writes to the caller's buffer and leaves this object alone, so one core can

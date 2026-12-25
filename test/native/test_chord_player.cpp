@@ -125,3 +125,21 @@ void test_chord_player_keeps_held_notes() {
 	player.play_chord(60, CHORD::TRIAD, 0);
 	TEST_ASSERT_EQUAL_INT(10, events.size());
 }
+
+// GLOBAL (-1) and NONE (8) used to index outside chords[].
+void test_chord_type_bounds() {
+	chord_identity_t none_identity = {CHORD::NONE, 1, 0};
+	TEST_ASSERT_EQUAL_STRING("---", none_identity.get_name());
+
+	chord_instance_t instance;
+	instance.clear();
+	TEST_ASSERT_EQUAL_STRING("---", instance.get_label());
+
+	// NONE has no notes
+	TEST_ASSERT_EQUAL_INT(NOTE_OFF, get_quantise_pitch_chord_note(60, CHORD::NONE, 0, SCALE_ROOT_C, 0));
+	// GLOBAL falls back to the global chord type, or TRIAD when there is none
+	TEST_ASSERT_EQUAL_INT(60, get_quantise_pitch_chord_note(60, CHORD::GLOBAL, 0, SCALE_ROOT_C, 0, 0, false));
+	TEST_ASSERT_EQUAL_INT(64, get_quantise_pitch_chord_note(60, CHORD::GLOBAL, 1, SCALE_ROOT_C, 0, 0, false));
+	// out-of-range note index
+	TEST_ASSERT_EQUAL_INT(-1, get_quantise_pitch_chord_note(60, CHORD::TRIAD, -1, SCALE_ROOT_C, 0));
+}

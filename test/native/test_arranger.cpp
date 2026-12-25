@@ -823,6 +823,7 @@ void test_quantisation();
 void test_chord_player_inversions();
 void test_chord_player_octave_inversions();
 void test_chord_player_keeps_held_notes();
+void test_chord_type_bounds();
 void test_note_tracker_extra_note_off();
 void test_conductor_chord_offsets();
 void test_conductor_saves_base_chord();
@@ -833,6 +834,7 @@ int main(int /*argc*/, char** /*argv*/) {
     RUN_TEST(test_chord_player_inversions);
     RUN_TEST(test_chord_player_octave_inversions);
     RUN_TEST(test_chord_player_keeps_held_notes);
+    RUN_TEST(test_chord_type_bounds);
     RUN_TEST(test_note_tracker_extra_note_off);
     RUN_TEST(test_conductor_chord_offsets);
     RUN_TEST(test_conductor_saves_base_chord);
