@@ -5,7 +5,7 @@ time signatures, keys, scales, chords and quantising, a song arranger, and a sha
 that keeps every track on the same tempo, key and chord.
 
 Runs on Teensy 4.x and RP2040/RP2350, and on the desktop for tests and simulators.
-Used by [Nexus6](https://github.com/doctea/usb_midi_clocker), [Microlidian](https://github.com/doctea/Microlidian),
+Used by [Penfield](https://github.com/doctea/usb_midi_clocker), [Microlidian](https://github.com/doctea/Microlidian),
 [Compulidian](https://github.com/doctea/Compulidian) and [seqlib](https://github.com/doctea/seqlib).
 
 > **Status:** in active use in the projects above. APIs still change between versions; pin a
@@ -57,7 +57,7 @@ void setup() {
 ```
 
 Build with `-DENABLE_SCALES`. The example has been built and run on the desktop (against the
-Nexus6 desktop-sim shim) but not yet on hardware.
+Penfield desktop-sim shim) but not yet on hardware.
 
 ## Installing
 
@@ -117,7 +117,7 @@ The Conductor Harmony page includes a Harmony walk control that cycles through a
 
 Define `SCALE_SELECTOR_SMOOTH_ORDER` to order the ordinary scale selector so adjacent modes differ by one semitone while keeping the root fixed. This is off by default and does not change scale IDs.
 
-Nexus6 exposes Conductor's Harmony walk, root note, and mode as modulatable parameters in the Harmony page's low-memory parameter controls. Each parameter follows external edits to its value; mode uses the active scale-selector ordering. With storage enabled, modulation slots and ranges are scene settings, while the Conductor's root, mode, and chord remain project settings. Per-scene harmony itself is not implemented.
+Penfield exposes Conductor's Harmony walk, root note, and mode as modulatable parameters in the Harmony page's low-memory parameter controls. Each parameter follows external edits to its value; mode uses the active scale-selector ordering. With storage enabled, modulation slots and ranges are scene settings, while the Conductor's root, mode, and chord remain project settings. Per-scene harmony itself is not implemented.
 
 ## Setting up MIDI and USB MIDI on RP2040 boards
 
