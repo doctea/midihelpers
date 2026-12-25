@@ -1,4 +1,4 @@
-#ifdef ENABLE_SCREEN
+#if defined(ENABLE_SCREEN) && defined(ENABLE_SCALES)
 
 #include "mymenu/menuitems_scale.h"
 
