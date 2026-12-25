@@ -1,24 +1,100 @@
-This work is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+# midihelpers
 
-# midihelpers library
+Timing, harmony and MIDI building blocks for Arduino-platform music devices: clock and transport,
+time signatures, keys, scales, chords and quantising, a song arranger, and a shared conductor
+that keeps every track on the same tempo, key and chord.
 
-Helpers for some MIDI stuff common to my [usb_midi_clocker](https://github.com/doctea/usb_midi_clock) and [Microlidian](https://github.com/doctea/Microlidian) projects.
+Runs on Teensy 4.x and RP2040/RP2350, and on the desktop for tests and simulators.
+Used by [Nexus6](https://github.com/doctea/usb_midi_clocker), [Microlidian](https://github.com/doctea/Microlidian),
+[Compulidian](https://github.com/doctea/Compulidian) and [seqlib](https://github.com/doctea/seqlib).
 
-- Handle MIDI clock and timing, helper functions/macros to find the current MIDI time/position
-- Optionally (define #USE_UCLOCK) use [uClock](https://github.com/midilab/uClock) for accurate & solid timing
-  - Supports Teensy 4.0/4.1 and RP2040 platforms
-- Functions to find the name of a MIDI note number (eg C5, D#3, etc)
-- Keys and scales, with quantising and chord-building
-- [mymenu](https://github.com/doctea/mymenu) widgets for:
-  - displaying/adjusting BPM
-  - showing track position
-  - switching clock sources between Internal/External/None.
-  - adjusting root key, scale, chords and inversions
-- [parameters](https://github.com/doctea/parameters) library uses features of this for the 1v/oct tracking quantisation etc
-- Defines for GM drum note numbers
-- For RP2040 boards, set up MIDI USB with TinyUSB
+> **Status:** in active use in the projects above. APIs still change between versions; pin a
+> version (tag) in your `platformio.ini`.
 
-# Quantisation
+## What's in it
+
+| Area | Headers | Enable with |
+|---|---|---|
+| **Clock and transport.** Internal clock (uClock or a lightweight fallback); sync from USB MIDI, DIN MIDI or CV clock; start/stop/continue; restart on the next bar | `clock.h`, `bpm.h` | `USE_UCLOCK`, `ENABLE_CLOCK_INPUT_MIDI_DIN`, `ENABLE_CLOCK_INPUT_CV` |
+| **Musical position.** Ticks to step, beat, bar and phrase; `is_bpm_on_beat()`, `is_bpm_on_bar()` and friends | `bpm.h` | always |
+| **Time signatures.** Bar and phrase lengths follow the time signature | `bpm.h`, `conductor.h` | `ENABLE_TIME_SIGNATURE` |
+| **Tap tempo** | `taptempo.h` | `ENABLE_TAPTEMPO` |
+| **Scales and keys.** 35 scales (every mode of major, melodic minor, harmonic major, harmonic minor and double harmonic), quantise to scale, scale degrees, roman numerals | `scales.h` | `ENABLE_SCALES` |
+| **Chords.** Triad, sus2, sus4, 7th, 9th and octave stacks, built on any scale degree, with inversions; quantise to chord with a tolerance | `scales.h` | `ENABLE_SCALES` |
+| **ChordPlayer.** Plays chords to your note callbacks, with separate bass and top-line outputs, and can keep shared notes held across chord changes | `chord_player.h` | `ENABLE_SCALES` |
+| **Conductor.** One shared BPM, time signature, key, scale and current chord, with change callbacks, menu pages, save/load and modulatable chord type, degree and inversion | `conductor.h` | `ENABLE_SCALES`; `ENABLE_PARAMETERS` for modulation |
+| **Harmony walk.** A 420-step path through every root and scale, one semitone change per step, as a modulatable parameter | `harmony_walk_parameter.h` | `ENABLE_SCALES` + [parameters](https://github.com/doctea/parameters) |
+| **Arranger.** Song sections with a chord per bar, a playlist with repeats, chord changes per bar or phrase, looping, quantised jumps | `arranger.h` | `ENABLE_ARRANGER` |
+| **CV pitch + trigger input.** Turns a 1V/oct input and a gate into quantised notes | `pitch_trigger_source.h`, `cv_pitch_trigger_core.h` | + parameters |
+| **Note tracking.** Held notes with reference counts and transposition | `notetracker.h` | always |
+| **Names and drums.** Note names, GM drum note numbers and names, MIDIMUSO CV12 mappings | `midi_helpers.h`, `Drums.h` | always |
+| **USB MIDI on RP2040/RP2350** via TinyUSB | `midi_usb/*` | `USE_TINYUSB` |
+| **Menu widgets** for all of the above | `mymenu/*` | `ENABLE_SCREEN` + [mymenu](https://github.com/doctea/mymenu) |
+| **Profiling.** Timing histograms for finding slow code | `profiling.h` | `ENABLE_PROFILING` |
+
+## Quick example
+
+From [`examples/scales_and_chords`](examples/scales_and_chords), which prints everything on Serial:
+
+```cpp
+#include "scales.h"
+#include "chord_player.h"
+
+ChordPlayer player(
+    [](int8_t channel, int8_t note, int8_t velocity) { /* send note on */ },
+    [](int8_t channel, int8_t note, int8_t velocity) { /* send note off */ },
+    [](int8_t channel, int8_t note, int8_t velocity) { /* bass note on */ }
+);
+
+void setup() {
+    int8_t note = quantise_pitch_to_scale(61, SCALE_ROOT_D, 1);   // C# -> D in D Dorian
+
+    player.set_scale_root(SCALE_ROOT_C);
+    player.set_scale(SCALE_MAJOR);
+    player.play_chord(65, CHORD::TRIAD, 1);                       // F major, 1st inversion: A C F
+    player.stop_chord();
+}
+```
+
+Build with `-DENABLE_SCALES`. The example has been built and run on the desktop (against the
+Nexus6 desktop-sim shim) but not yet on hardware.
+
+## Installing
+
+```ini
+lib_deps =
+    https://github.com/doctea/foundling
+    https://github.com/doctea/midihelpers
+    https://github.com/doctea/Functional-Vlpp      ; doctea's fork
+    vortigont/LinkedList
+    ; with USE_UCLOCK: the projects above build against doctea's uClock fork
+    uClock=https://github.com/doctea/uClock#fix/external-sync
+```
+
+Depending on which features you enable, you also need [saveloadlib](https://github.com/doctea/saveloadlib)
+(`ENABLE_STORAGE`), [mymenu](https://github.com/doctea/mymenu) (`ENABLE_SCREEN`) and
+[parameters](https://github.com/doctea/parameters) (`ENABLE_PARAMETERS`, the harmony walk parameter,
+CV pitch input).
+
+## Build flags
+
+| Flag | Effect |
+|---|---|
+| `ENABLE_SCALES` | Scales, chords, quantising, ChordPlayer, Conductor harmony |
+| `ENABLE_TIME_SIGNATURE` | Time signatures other than 4/4 |
+| `ENABLE_ARRANGER` | Song sections and playlists |
+| `ENABLE_TAPTEMPO` | Tap tempo |
+| `ENABLE_PARAMETERS` | Modulatable chord type, degree and inversion on the Conductor |
+| `ENABLE_STORAGE` | Save/load via saveloadlib |
+| `ENABLE_SCREEN` | mymenu widgets |
+| `ENABLE_PROFILING` | Timing histograms |
+| `USE_UCLOCK` | uClock for the internal clock (recommended) |
+| `ENABLE_CLOCK_INPUT_MIDI_DIN`, `ENABLE_CLOCK_INPUT_CV` | More external clock sources |
+| `USE_TINYUSB`, `USE_DINMIDI` | USB and DIN MIDI on RP2040/RP2350 (see below) |
+| `SCALE_SELECTOR_SMOOTH_ORDER` | Scale menus step through scales one semitone change at a time |
+| `NUM_SONG_SECTIONS`, `CHORDS_PER_SECTION`, `NUM_PLAYLIST_SLOTS`, `MAX_REPEATS` | Arranger sizes |
+
+## Quantisation
 
 Scale quantisation snaps upward to the next scale tone, including across an octave boundary. At the MIDI ceiling (127), it uses the nearest lower scale tone instead of dropping the note.
 
@@ -28,14 +104,14 @@ Chord inversion N raises the lowest N chord tones by an octave. Notes are return
 
 Without a configured global root, inherited quantisation passes notes through. An explicit root with no global scale type uses the major scale.
 
-# Chord modulation
+## Chord modulation
 
 With `ENABLE_PARAMETERS`, the conductor has "Chord Type", "Chord Degree" and "Chord Inversion" parameters. Modulating them changes the chord in effect but not the global chord itself, so modulation is never saved into it, and each new chord arrives already modulated.
 
 - **Chord Type** shows and sets the current chord's type. Modulation moves it up or down the list from there, staying within the range.
 - **Chord Degree** and **Chord Inversion** are offsets from the current chord, with 0 in the middle. Degrees wrap around the scale; inversions stop at the lowest and highest. Set by hand, they apply to every chord.
 
-# Harmony walk
+## Harmony walk
 
 The Conductor Harmony page includes a Harmony walk control that cycles through all 420 root and scale combinations. Each adjacent step, including the wraparound, moves one note by one semitone. Root and scale change together.
 
@@ -43,14 +119,9 @@ Define `SCALE_SELECTOR_SMOOTH_ORDER` to order the ordinary scale selector so adj
 
 Nexus6 exposes Conductor's Harmony walk, root note, and mode as modulatable parameters in the Harmony page's low-memory parameter controls. Each parameter follows external edits to its value; mode uses the active scale-selector ordering. With storage enabled, modulation slots and ranges are scene settings, while the Conductor's root, mode, and chord remain project settings. Per-scene harmony itself is not implemented.
 
-# Requirements
+## Setting up MIDI and USB MIDI on RP2040 boards
 
-- [vortigont/LinkedList](https://github.com/vortigont/LinkedList) library
-- (if using USE_UCLOCK mode) [midiliab/uClock](https://github.com/midilab/uClock) library (version 2.0.0 or above)
-
-# Setting up MIDI and USB MIDI on RP2040 boards
-
-## USB MIDI device
+### USB MIDI device
 
 - add -DUSE_TINYUSB
 - define -DUSB_MIDI_VID=0x1337 vendor ID
@@ -58,26 +129,17 @@ Nexus6 exposes Conductor's Harmony walk, root note, and mode as modulatable para
 - define -DUSB_MIDI_MANUFACTURER="\"TyrellCorp\"" manufacturer string
 - define -DUSB_MIDI_PRODUCT="\"FunkyDevice\"" product string
 
-## Serial/DIN MIDI output
+### Serial/DIN MIDI output
 
 - define -DUSE_DINMIDI
 - define -DMIDI_SERIAL_SPIO
 - define -DMIDI_SERIAL_OUT_PIN=D6 or whatever pin you're using for output
 
-# todo
-
-- a class to make it simple to track which notes are held by an input or output
-- ~~chord inversions~~
-- fix envelopes
- - 'hold' stage doesnt work properly when inverted
-
----
-
-# Native unit tests
+## Tests
 
 Tests live in `test/native/` and run on the host (no hardware needed) via PlatformIO's native environment.
 
-## Running tests
+### Running tests
 
 ```bash
 # From the midihelpers/ directory:
@@ -97,7 +159,7 @@ The same command runs the real-code quantisation regressions: 53,760 scale cases
 
 These are host checks, not proof of hardware behaviour. The native build also needs the sibling `saveloadlib` and `foundling` libraries.
 
-## Test infrastructure
+### Test infrastructure
 
 | Path | Purpose |
 |---|---|
@@ -114,7 +176,7 @@ These are host checks, not proof of hardware behaviour. The native build also ne
 | `test/native/stubs/functional-vlpp.h` | std::function-backed vl::Func stub |
 | `test/native/stubs/scales.h` | Unused (real scales.h guards Arduino includes itself) |
 
-## Writing a new test
+### Writing a new test
 
 1. Add a `void test_my_feature()` function in `test/native/test_arranger.cpp`  
    (or create a new `test/native/test_foo.cpp` for a different class).
@@ -149,7 +211,7 @@ These are host checks, not proof of hardware behaviour. The native build also ne
 5. `setUp()` (called before every test) resets `ticks`, `ts_phase_offset`, and  
    `current_time_signature` to defaults automatically — no manual cleanup needed.
 
-## Build flags (from platformio.ini)
+### Build flags (from platformio.ini)
 
 ```
 -DENABLE_STORAGE -DENABLE_ARRANGER -DENABLE_TIME_SIGNATURE -DENABLE_SCALES
@@ -157,3 +219,7 @@ These are host checks, not proof of hardware behaviour. The native build also ne
 
 Add further `-DENABLE_*` flags there if testing code guarded by other defines.
 
+## Licence
+
+The previous README said [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). No
+`LICENSE` file has been added yet.
