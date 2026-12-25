@@ -1,10 +1,23 @@
-{ 
+{
 	"name": "midihelpers",
 	"version": "0.11.5",
-	"dependencies": { "foundling": "*" },
+	"description": "Timing, harmony and MIDI building blocks for Arduino music devices: clock and transport, time signatures, scales, chords and quantising, a song arranger, and a shared conductor.",
+	"keywords": ["midi", "clock", "sequencer", "scales", "chords", "quantiser", "music theory", "teensy", "rp2040"],
+	"authors": [{ "name": "Tristan Rowley", "url": "https://github.com/doctea" }],
 	"repository":
 	{
 		"type": "git",
 		"url": "https://github.com/doctea/midihelpers.git"
+	},
+	"homepage": "https://github.com/doctea/midihelpers",
+	"frameworks": ["arduino"],
+	"platforms": ["teensy", "raspberrypi", "native"],
+	"dependencies": {
+		"foundling": "https://github.com/doctea/foundling",
+		"Functional-Vlpp": "https://github.com/doctea/Functional-Vlpp",
+		"vortigont/LinkedList": "*"
+	},
+	"export": {
+		"exclude": ["test", "scripts", ".github", "platformio.ini"]
 	}
 }

@@ -1,0 +1,33 @@
+name: Native tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # The native env expects foundling and saveloadlib next to this repo.
+      - uses: actions/checkout@v4
+        with:
+          path: midihelpers
+      - uses: actions/checkout@v4
+        with:
+          repository: doctea/foundling
+          path: foundling
+      - uses: actions/checkout@v4
+        with:
+          repository: doctea/saveloadlib
+          path: saveloadlib
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}
+      - run: pip install platformio
+      - name: pio test -e native
+        working-directory: midihelpers
+        run: pio test -e native
