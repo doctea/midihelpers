@@ -113,7 +113,13 @@ void setup_midi() {
 
 #ifdef ENABLE_SCREEN
     #include "menuitems_lambda.h"
-    #include "mymenu_items/ParameterMenuItems_lowmemory.h"
+    #include "menuitems_lambda_selector.h"
+    #include "menuitems_selector.h"
+    #include "submenuitem_bar.h"
+    #if __has_include("mymenu_items/ParameterMenuItems_lowmemory.h")
+        // not used below, but kept for projects that relied on it coming in from here
+        #include "mymenu_items/ParameterMenuItems_lowmemory.h"
+    #endif
 
     #ifdef ENABLE_BUTTON_MATRIX
         #include "include_keypad.h"
