@@ -63,7 +63,7 @@ constexpr const char* get_section_name_short(int idx) {
     return names[idx];
 }
 
-constexpr int8_t get_section_idx_for_name(const char* name) {
+inline int8_t get_section_idx_for_name(const char* name) {
     for (int i = 0; i < NUM_SONG_SECTIONS; i++) {
         if (strcmp(name, get_section_name(i)) == 0) return i;
     }
