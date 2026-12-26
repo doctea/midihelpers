@@ -67,6 +67,15 @@ public:
             [this](int16_t value) { this->setRangeMaximumLimit(value); },
             [this]() -> int16_t { return this->getRangeMaximumLimit(); }
         ), SL_SCOPE_SCENE, false);
+        // The value set by hand, without modulation. The Conductor saves its key and scale with any
+        // modulation added; loading those makes them this parameter's base, so the modulation would
+        // be added twice. This loads after the Conductor's own settings (it's a child) and puts the
+        // base back. Saved with the same scope as the Conductor's key and scale.
+        this->register_setting(new LSaveableSetting<DataType>(
+            "base", "Harmony", nullptr,
+            [this](DataType value) { this->updateValueFromData(value); },
+            [this]() -> DataType { return this->getCurrentDataValue(); }
+        ), SL_SCOPE_PROJECT, false);
     }
 #endif
 };
