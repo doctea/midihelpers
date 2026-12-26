@@ -59,6 +59,12 @@ void setup() {
 Build with `-DENABLE_SCALES`. The example has been built and run on the desktop (against the
 Penfield desktop-sim shim) but not yet on hardware.
 
+More examples:
+
+- [`examples/conductor_progression`](examples/conductor_progression): set the Conductor's chord
+  yourself, a chord a bar, without the Arranger, and quantise a melody to it. Handy for a fixed
+  progression, or chords that come from a keyboard or another sequencer.
+
 ## Installing
 
 ```ini
