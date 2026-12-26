@@ -132,6 +132,9 @@ typedef enum quantise_mode_t : int8_t {
     QUANTISE_MODE_CHORD = 2
 } quantise_mode_t;
 
+// An inversion of -1 means the conductor's (global) chord inversion, as CHORD::GLOBAL does for the type.
+#define CHORD_GLOBAL_INVERSION (-1)
+
 namespace CHORD {
     // @@TODO: make this an enum class and update code accordingly
     typedef int Type;

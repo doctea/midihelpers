@@ -297,7 +297,7 @@ CHORD::Type get_effective_chord_type(CHORD::Type chord_type) {
 	return chord_type;
 }
 int8_t get_effective_chord_inversion(int8_t inversion) {
-	if (inversion==-1) // CHORD_GLOBAL_INVERSION 
+	if (inversion==CHORD_GLOBAL_INVERSION)
 		return get_global_chord_identity().inversion;
 	return inversion;
 }

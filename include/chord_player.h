@@ -267,9 +267,19 @@ class ChordPlayer
             return false;
         }
 
+        // CHORD::GLOBAL as the chord type, or CHORD_GLOBAL_INVERSION as the inversion, means whatever the
+        // conductor's chord has (as SCALE_GLOBAL does for the scale). Work out what that is now.
+        static void resolve_global_chord(CHORD::Type &chord_number, int8_t &inversion) {
+            chord_number = get_effective_chord_type(chord_number);
+            inversion = get_effective_chord_inversion(inversion);
+            if (inversion < 0)
+                inversion = 0;     // the conductor has no chord
+        }
+
         // Moves from the chord that's playing to a new one, leaving notes that are in both playing.
         // All the note offs go before the note ons, for mono synths.
         void change_chord_keeping_held_notes(int8_t pitch, CHORD::Type chord_number, int8_t inversion, uint8_t velocity) {
+            resolve_global_chord(chord_number, inversion);
             int8_t new_pitches[PITCHES_PER_CHORD];
             this->get_chord_pitches(pitch, chord_number, inversion, new_pitches);
 
@@ -325,6 +335,7 @@ class ChordPlayer
         }
 
         void play_chord(int8_t pitch, CHORD::Type chord_number = CHORD::TRIAD, int8_t inversion = 0, uint8_t velocity = MIDI_MAX_VELOCITY) {
+            resolve_global_chord(chord_number, inversion);
             if (debug) Serial_printf("\t--- play_chord: playing chord for %i (%s) - chord type %s, inversion %i\n", pitch, get_note_name_c(pitch), chords[chord_number].label, inversion);
             if (
                 is_playing_chord
@@ -508,6 +519,7 @@ class ChordPlayer
                 nullptr, true
             );
             if (chord_type_control_options==nullptr) {
+                selected_chord_control->add_available_value(CHORD::GLOBAL, "Global");     // the conductor's chord type
                 for (size_t i = 0 ; i < NUMBER_CHORDS ; i++) {
                     selected_chord_control->add_available_value(static_cast<CHORD::Type>(i), chords[i].label);
                 }
@@ -516,11 +528,17 @@ class ChordPlayer
                 selected_chord_control->set_available_values(chord_type_control_options);
             }
 
+            static override_label_t<int8_t> global_inversion_label = { "Global", CHORD_GLOBAL_INVERSION };
             bar->add(new LambdaNumberControl<int8_t>(
                 "Inversion", 
                 [=](int8_t v) -> void { this->set_inversion(v); }, 
                 [=]() -> int8_t { return this->get_inversion(); },
-                nullptr, 0, MAX_INVERSIONS, true
+                nullptr,
+                CHORD_GLOBAL_INVERSION,     // the conductor's inversion
+                MAX_INVERSIONS,
+                true,
+                false,
+                &global_inversion_label
             ));
             bar->add(selected_chord_control);
 
