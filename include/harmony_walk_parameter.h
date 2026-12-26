@@ -5,6 +5,15 @@
 #include "conductor.h"
 #include "parameters/Parameter.h"
 
+// Set while a Harmony parameter that's being modulated sends its value to the conductor. The other
+// Harmony parameters don't take that value as their base: if they're modulated too, they'd send it
+// back with their own modulation added, the first would take that as its base, and so on round
+// (the key drifting to the end of its range, and the result depending on which knob moved first).
+inline bool &harmony_parameter_sending_modulated_value() {
+    static bool sending = false;
+    return sending;
+}
+
 template<typename DataType>
 class ConductorHarmonyParameter : public LDataParameter<DataType> {
     Conductor *target;
@@ -14,10 +23,20 @@ class ConductorHarmonyParameter : public LDataParameter<DataType> {
     DataType observed_value;
     bool applying_output = false;
 
+    // modulation connected (even if it's at 0 for now)
+    bool is_modulated() {
+        return this->has_active_modulation();
+    }
+
     void apply_output(DataType value) {
         observed_value = value;
         applying_output = true;
+        bool &sending_modulated = harmony_parameter_sending_modulated_value();
+        const bool was_sending_modulated = sending_modulated;
+        if (is_modulated())
+            sending_modulated = true;
         setter(value);
+        sending_modulated = was_sending_modulated;
         applying_output = false;
     }
 
@@ -43,10 +62,16 @@ public:
             const DataType value = getter();
             if (value == observed_value) return;
             observed_value = value;
-            if (!applying_output) {
-                this->setInitialValueFromData(value);
-                this->initial_output_pending = true;
-            }
+            if (applying_output)
+                return;
+            // another modulated Harmony parameter moved it: following would feed back (see above)
+            if (
+                harmony_parameter_sending_modulated_value()
+                && is_modulated()
+            )
+                return;
+            this->setInitialValueFromData(value);
+            this->initial_output_pending = true;
         });
     }
 
