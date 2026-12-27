@@ -255,8 +255,6 @@ void pc_usb_midi_handle_stop() {
     if (playing) {
       // MIDI spec: STOP freezes at current position; do not reset.
       clock_stop();
-      if (__global_stop_callback!=nullptr)
-          __global_stop_callback();
     } else {
       // Already stopped: optionally rewind to position 0.
       // This mirrors the behaviour of Ableton Live / hardware sequencers where a
@@ -473,8 +471,10 @@ void clock_start() {
     clock_set_playing(true);
   }
 }
+// Calls the global stop callback if the clock was playing, whoever stopped it (MIDI, menu, controller...)
 void clock_stop() {
   //if (Serial) Serial.println("clock_stop()"); Serial.flush();
+  const bool was_playing = playing;
 
   #ifdef USE_ATOMIC
   ATOMIC_BLOCK(ATOMIC_RESTORESTATE) 
@@ -501,6 +501,9 @@ void clock_stop() {
       }
     #endif
   }
+
+  if (was_playing && __global_stop_callback!=nullptr)
+    __global_stop_callback();
 }
 void clock_continue() {
   //if (Serial) Serial.println("clock_continue()"); Serial.flush();
