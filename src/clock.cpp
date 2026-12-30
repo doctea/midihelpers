@@ -538,7 +538,17 @@ bool clock_reset_to_position(uint32_t tick_position) {
     waiting_for_external_clock = false;
     #ifdef USE_UCLOCK
       if (tick_position == 0) {
-        uClock.resetCounters();
+        #ifdef UCLOCK_HAS_RESET_POSITION
+          // while playing (eg restarting at a bar), keep the clock running as it was: resetting
+          // its counters drops the ticks still owed for an external clock pulse, so the restart
+          // lands a pulse late
+          if (playing)
+            uClock.resetPosition();
+          else
+            uClock.resetCounters();
+        #else
+          uClock.resetCounters();
+        #endif
       } else if (!uClock.resetCountersToPosition((uint64_t)tick_position * uClock.getOutputPPQN() / 24)) {
         return false;
       }
