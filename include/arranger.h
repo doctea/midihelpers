@@ -745,6 +745,45 @@ public:
 
     // --- generative features
 
+    // A new chord for every bar of the section: it starts on I, leans on I, IV, V and vi, never
+    // repeats the chord before, and is mostly triads, with some sevenths and sus chords.
+    void randomise_section(int8_t section) {
+        if (section < 0 || section >= NUM_SONG_SECTIONS) return;
+
+        static const int8_t degrees[] = { 1, 1, 4, 4, 5, 5, 6, 6, 2, 3, 7 };
+        song_section_t& sec = song_sections[section];
+        int8_t previous = -1;
+        for (int i = 0; i < sec.length; i++) {
+            int8_t degree = 1;
+            if (i > 0) {
+                do {
+                    degree = degrees[random(0, sizeof(degrees))];
+                } while (degree == previous);
+            }
+            previous = degree;
+
+            chord_identity_t &chord = sec.grid[i];
+            chord.degree = degree;
+            const long type_roll = random(0, 10);
+            if (type_roll < 7)
+                chord.type = CHORD::TRIAD;
+            else if (type_roll < 9)
+                chord.type = CHORD::SEVENTH;
+            else if (random(0, 2) == 0)
+                chord.type = CHORD::SUS2;
+            else
+                chord.type = CHORD::SUS4;
+            const long inversion_roll = random(0, 20);
+            if (inversion_roll < 12)
+                chord.inversion = 0;
+            else if (inversion_roll < 17)
+                chord.inversion = 1;
+            else
+                chord.inversion = 2;
+        }
+        notify_section_changed(section);
+    }
+
     void partially_randomise_section(int8_t section) {
         // partially randomise the current chord progression for the given section
         if (section < 0 || section >= NUM_SONG_SECTIONS) return;
@@ -754,7 +793,8 @@ public:
         //     sec.time_signature.numerator = random(1, TIME_SIG_MAX_STEPS_PER_BAR + 1);
         //     sec.time_signature.denominator = random(1, 33);
         // #endif
-        for (int i = 0; i < sec.bars_per_phrase; i++) {
+        // every bar the section plays (its length), not just one phrase's worth
+        for (int i = 0; i < sec.length; i++) {
             // randomise each bar's chord here
             if (random(0, 10) < 2) {
                 sec.grid[i].degree = random(1, 8); // assuming 7 possible chord degrees (1-7)
