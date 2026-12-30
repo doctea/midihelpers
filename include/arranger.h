@@ -784,6 +784,12 @@ public:
         notify_section_changed(section);
     }
 
+    // A new progression in every section of the song
+    void randomise_song() {
+        for (int8_t section = 0; section < NUM_SONG_SECTIONS; section++)
+            randomise_section(section);
+    }
+
     void partially_randomise_section(int8_t section) {
         // partially randomise the current chord progression for the given section
         if (section < 0 || section >= NUM_SONG_SECTIONS) return;
