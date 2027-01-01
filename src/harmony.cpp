@@ -55,11 +55,16 @@ bool harmony_t::has_chord() const {
 }
 
 pitch_set_t harmony_t::scale_tones() const {
-	if (!has_key() || scale.scale_number < NUMBER_SCALE_MODES)
-		return chord_scale_tones();
+	if (!has_key())
+		return pitch_set_t::all();
+	pitch_set_t tones;
+	if (scale.scale_number < NUMBER_SCALE_MODES) {
+		for (int step = 0 ; step < PITCHES_PER_SCALE ; step++)
+			tones.add(scale.root_note + get_interval(scale.scale_number, step));
+		return tones;
+	}
 
 	const uint16_t notes = extra_scales[scale.scale_number - NUMBER_SCALE_MODES].notes;
-	pitch_set_t tones;
 	for (int interval = 0 ; interval < 12 ; interval++)
 		if ((notes >> interval) & 1)
 			tones.add(scale.root_note + interval);
@@ -71,7 +76,7 @@ pitch_set_t harmony_t::chord_scale_tones() const {
 		return pitch_set_t::all();
 	pitch_set_t tones;
 	for (int step = 0 ; step < PITCHES_PER_SCALE ; step++)
-		tones.add(scale.root_note + get_interval(scale.scale_number, step));
+		tones.add(scale.root_note + get_interval(get_chord_source_scale(), step));
 	return tones;
 }
 
@@ -81,7 +86,7 @@ pitch_set_t harmony_t::chord_tones() const {
 		return tones;
 	const chord_t &shape = chords[chord.type];
 	for (int tone = 0 ; tone < shape.num_tones ; tone++)
-		tones.add(scale.root_note + get_interval(scale.scale_number, chord.degree - 1 + shape.degree_number[tone]));
+		tones.add(scale.root_note + get_interval(get_chord_source_scale(), chord.degree - 1 + shape.degree_number[tone]));
 	return tones;
 }
 
@@ -89,7 +94,7 @@ int harmony_t::degree_of(int pitch) const {
 	if (!has_key() || pitch < 0)
 		return 0;
 	for (int step = 0 ; step < PITCHES_PER_SCALE ; step++)
-		if ((scale.root_note + get_interval(scale.scale_number, step)) % 12 == pitch % 12)
+		if ((scale.root_note + get_interval(get_chord_source_scale(), step)) % 12 == pitch % 12)
 			return step + 1;
 	return 0;
 }
@@ -121,14 +126,14 @@ int8_t harmony_t::scale_note(int number, int octave) const {
 }
 
 int harmony_t::get_interval_above_degree(int degree, int steps) const {
-	return get_interval(scale.scale_number, degree - 1 + steps)
-		- get_interval(scale.scale_number, degree - 1);
+	return get_interval(get_chord_source_scale(), degree - 1 + steps)
+		- get_interval(get_chord_source_scale(), degree - 1);
 }
 
 int8_t harmony_t::degree_pitch(int degree, int octave) const {
 	if (!has_key() || degree < 1 || degree > PITCHES_PER_SCALE)
 		return NOTE_OFF;
-	const int pitch = scale.root_note + get_interval(scale.scale_number, degree - 1) + octave * 12;
+	const int pitch = scale.root_note + get_interval(get_chord_source_scale(), degree - 1) + octave * 12;
 	if (pitch < 0 || pitch > 127)
 		return NOTE_OFF;
 	return pitch;
@@ -171,8 +176,11 @@ harmony_t harmony_setting_t::resolve(const harmony_t &global) const {
 		result.chord.type = global.chord.type;
 	if (result.chord.type == CHORD::GLOBAL)
 		result.chord.type = CHORD::TRIAD;
-	if (result.chord.degree == -1)
+	if (result.chord.degree == -1) {
+		// the global chord, so borrowed from wherever that is
 		result.chord.degree = global.chord.degree;
+		result.chord.borrowed_scale = global.chord.borrowed_scale;
+	}
 	if (result.chord.inversion == CHORD_GLOBAL_INVERSION)
 		result.chord.inversion = global.chord.inversion;
 	if (result.chord.inversion < 0)

@@ -726,6 +726,33 @@ class LambdaChordSubMenuItemBar : public SubMenuItemBar {
         );
         this->add(inversion_selector);
     }
+
+    // Adds a control for the scale that the chord is borrowed from: the key's own, or any seven-note one.
+    void add_borrowed_control(
+        vl::Func<void(scale_index_t)> borrowed_setter_func,
+        vl::Func<scale_index_t(void)> borrowed_getter_func
+    ) {
+        LambdaSelectorControl<scale_index_t> *borrowed_selector = new LambdaSelectorControl<scale_index_t>(
+            "Borrow from",
+            borrowed_setter_func,
+            borrowed_getter_func,
+            nullptr,
+            true,
+            true
+        );
+        // the same list for every one of these
+        static OptionList<LambdaSelectorControl<scale_index_t>::option> *borrowed_options = nullptr;
+        if (borrowed_options == nullptr) {
+            borrowed_selector->add_available_value(SCALE_GLOBAL, "[own key]");
+            for (int i = 0 ; i < NUMBER_SCALE_MODES ; i++)
+                borrowed_selector->add_available_value((scale_index_t)i, scales[i]->label);
+            borrowed_options = borrowed_selector->get_available_values();
+        } else {
+            borrowed_selector->set_available_values(borrowed_options);
+        }
+        borrowed_selector->flags.go_back_on_select = true;
+        this->add(borrowed_selector);
+    }
 };
 
 class LambdaChordSubMenuItemBarWithIndicator : public LambdaChordSubMenuItemBar {

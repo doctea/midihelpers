@@ -131,3 +131,29 @@ void test_conductor_quantise_without_chord() {
 	set_global_scale_identity_target(nullptr);
 	set_global_chord_identity_target(nullptr);
 }
+
+// Saved with the chord; loading a chord from an older file, without it, means not borrowed.
+void test_conductor_borrowed_chord() {
+	Conductor conductor;
+	conductor.setup_saveable_settings();
+	conductor.set_chord_identity({ CHORD::TRIAD, 6, 0, 5 });
+	TEST_ASSERT_EQUAL_INT(8, conductor.get_chord_root());
+
+	int degree = -1, borrowed = -1;
+	for (int index = 0; index < conductor.setting_count; ++index) {
+		const char *line = conductor.settings[index].setting->get_line();
+		if (std::strstr(line, "Global chord degree="))
+			degree = index;
+		if (std::strstr(line, "Global chord borrowed from=5"))
+			borrowed = index;
+	}
+	TEST_ASSERT_TRUE(degree >= 0);
+	TEST_ASSERT_TRUE(borrowed > degree);
+	conductor.settings[degree].setting->parse_key_value("Global chord degree", "6");
+	TEST_ASSERT_EQUAL_INT(9, conductor.get_chord_root());
+	conductor.settings[borrowed].setting->parse_key_value("Global chord borrowed from", "5");
+	TEST_ASSERT_EQUAL_INT(8, conductor.get_chord_root());
+
+	set_global_scale_identity_target(nullptr);
+	set_global_chord_identity_target(nullptr);
+}

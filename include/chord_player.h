@@ -244,8 +244,13 @@ class ChordPlayer
 
         // Play a chord by its degree, in this player's key.
         void play_chord(chord_identity_t chord, uint8_t velocity = MIDI_MAX_VELOCITY) {
-            this->play_chord(
-                this->get_harmony().degree_pitch(chord.degree),
+            resolve_global_chord(chord.type, chord.inversion);
+            harmony_t harmony = this->get_harmony();
+            harmony.chord = chord;      // it might be borrowed from a different scale than the global chord
+            const int8_t root = harmony.degree_pitch(chord.degree);
+            this->play_notes(
+                harmony.chord_on(root, chord.type, chord.inversion),
+                root,
                 chord.type,
                 chord.inversion,
                 velocity
@@ -326,7 +331,11 @@ class ChordPlayer
 
             if (!is_valid_note(pitch))
                 return;
-            if (this->is_quantise()) {
+            const bool will_play_chord = is_quantise() && is_play_chords() && this->selected_chord_number != CHORD::NONE;
+            if (will_play_chord) {
+                // to a note that chords are built on, which might not be in the key
+                pitch = snap_pitch(pitch, this->get_harmony().chord_scale_tones());
+            } else if (this->is_quantise()) {
                 pitch = snap_pitch(pitch, this->get_harmony().scale_tones());
             }
             this->current_note = pitch;
@@ -335,13 +344,11 @@ class ChordPlayer
             #ifdef DEBUG_VELOCITY
                 this->velocity = velocity;
             #endif
-            if (!is_quantise() || !is_play_chords() || this->selected_chord_number==CHORD::NONE) {
+            if (!will_play_chord) {
                 this->receive_note_on(channel, pitch, velocity);
                 stop_bass_note();
                 stop_topline_note();
             } else {
-                // in a scale without seven notes, this note might not be one that chords are built on
-                pitch = snap_pitch(pitch, this->get_harmony().chord_scale_tones());
                 this->play_chord(pitch, chord_number, inversion, velocity);
             }
         }

@@ -226,7 +226,7 @@ void arranger_make_menu_items(Menu *menu, bool compact_sections, bool two_column
                 const chord_identity_t &ch = arranger->song_sections[arranger->current_section].grid[i];
                 arranger_overview_buf[i*7+0] = arranger->current_bar == i ? '>' : ' ';
                 arranger_overview_buf[i*7+1] = ch.degree >= 0 ? '0' + ch.degree : '-';
-                arranger_overview_buf[i*7+2] = ':';
+                arranger_overview_buf[i*7+2] = ch.is_borrowed() ? '\'' : ':';
                 arranger_overview_buf[i*7+3] = 'A' + (int)ch.type;
                 arranger_overview_buf[i*7+4] = 'i';
                 arranger_overview_buf[i*7+5] = '0' + ch.inversion;
@@ -244,7 +244,7 @@ void arranger_make_menu_items(Menu *menu, bool compact_sections, bool two_column
                 const chord_identity_t &ch = arranger->song_sections[arranger->current_section].grid[i];
                 arranger_overview_buf[(i-CHORDS_PER_SECTION/2)*7+0] = arranger->current_bar == i ? '>' : ' ';
                 arranger_overview_buf[(i-CHORDS_PER_SECTION/2)*7+1] = ch.degree >= 0 ? '0' + ch.degree : '-';
-                arranger_overview_buf[(i-CHORDS_PER_SECTION/2)*7+2] = ':';
+                arranger_overview_buf[(i-CHORDS_PER_SECTION/2)*7+2] = ch.is_borrowed() ? '\'' : ':';
                 arranger_overview_buf[(i-CHORDS_PER_SECTION/2)*7+3] = 'A' + (int)ch.type;
                 arranger_overview_buf[(i-CHORDS_PER_SECTION/2)*7+4] = 'i';
                 arranger_overview_buf[(i-CHORDS_PER_SECTION/2)*7+5] = '0' + ch.inversion;
@@ -408,7 +408,7 @@ void arranger_make_menu_items(Menu *menu, bool compact_sections, bool two_column
             }, false
         ));
 
-        menu->add(new LambdaChordSubMenuItemBar(
+        LambdaChordSubMenuItemBar *chord_bar = new LambdaChordSubMenuItemBar(
             "Chord",
             [=](int8_t degree) { arranger->song_sections[ui_edit_section].grid[ui_edit_bar].degree = degree; arranger->mark_as_modified(); },
             [=]() -> int8_t { return arranger->song_sections[ui_edit_section].grid[ui_edit_bar].degree; },
@@ -417,7 +417,12 @@ void arranger_make_menu_items(Menu *menu, bool compact_sections, bool two_column
             [=](int8_t inversion) { arranger->song_sections[ui_edit_section].grid[ui_edit_bar].inversion = inversion; arranger->mark_as_modified(); },
             [=]() -> int8_t { return arranger->song_sections[ui_edit_section].grid[ui_edit_bar].inversion; },
             false, true, false
-        ));
+        );
+        chord_bar->add_borrowed_control(
+            [=](scale_index_t scale) { arranger->song_sections[ui_edit_section].grid[ui_edit_bar].borrowed_scale = scale; arranger->mark_as_modified(); },
+            [=]() -> scale_index_t { return arranger->song_sections[ui_edit_section].grid[ui_edit_bar].borrowed_scale; }
+        );
+        menu->add(chord_bar);
 
         if (save_load_bar) menu->add(save_load_bar);
     }
@@ -522,6 +527,14 @@ void arranger_make_menu_items(Menu *menu, bool compact_sections, bool two_column
                     (int8_t)j2,
                     &arranger->current_section, &arranger->current_bar
                 );
+                shared_chord_rows[k]->set_borrowed_funcs(
+                    [j](scale_index_t scale)  { arranger->song_sections[shared_edit_section].grid[j].borrowed_scale = scale; arranger->mark_as_modified(); },
+                    [j]() -> scale_index_t    { return arranger->song_sections[shared_edit_section].grid[j].borrowed_scale; }
+                );
+                shared_chord_rows[k]->set_right_borrowed_funcs(
+                    [j2](scale_index_t scale)  { arranger->song_sections[shared_edit_section].grid[j2].borrowed_scale = scale; arranger->mark_as_modified(); },
+                    [j2]() -> scale_index_t    { return arranger->song_sections[shared_edit_section].grid[j2].borrowed_scale; }
+                );
             }
         } else {
             shared_header_row = new SeparatorMenuItem("D Chord Inv", menu->tft->halfbright_565(C_WHITE), 2, false);
@@ -538,6 +551,10 @@ void arranger_make_menu_items(Menu *menu, bool compact_sections, bool two_column
                     [j]() -> int8_t      { return arranger->song_sections[shared_edit_section].grid[j].inversion; },
                     (int8_t)0, (int8_t)j,  // my_section=0 placeholder; updated by SectionPageSwitcherMenuItem
                     &arranger->current_section, &arranger->current_bar
+                );
+                shared_chord_rows[j]->set_borrowed_funcs(
+                    [j](scale_index_t scale)  { arranger->song_sections[shared_edit_section].grid[j].borrowed_scale = scale; arranger->mark_as_modified(); },
+                    [j]() -> scale_index_t    { return arranger->song_sections[shared_edit_section].grid[j].borrowed_scale; }
                 );
             }
         }

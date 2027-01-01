@@ -174,12 +174,16 @@ public:
         CHORD::Type get_chord_type()      const { return base_chord_identity.type; }
         int8_t      get_chord_inversion() const { return base_chord_identity.inversion; }
 
+        scale_index_t get_chord_borrowed_scale() const { return base_chord_identity.borrowed_scale; }
+
         int8_t      get_chord_root()      const { 
             return get_harmony().degree_pitch(global_chord_identity.degree);
         }
 
         void set_chord_degree(int8_t d)        { base_chord_identity.degree    = d;   refresh_global_chord(); }
         void set_chord_type(CHORD::Type t)     { base_chord_identity.type      = t;   refresh_global_chord(); }
+        // build the chord from another scale on the key's root; SCALE_GLOBAL for the key's own
+        void set_chord_borrowed_scale(scale_index_t s) { base_chord_identity.borrowed_scale = s; refresh_global_chord(); }
         void set_chord_inversion(int8_t inv)   { base_chord_identity.inversion = inv; refresh_global_chord(); }
 
         // Offsets added to whatever the base chord is, for modulation. Degrees wrap around the scale
@@ -341,7 +345,12 @@ public:
                         "Global chord degree",
                         "Chord",
                         nullptr,
-                        [this](int8_t v) { base_chord_identity.degree = v; refresh_global_chord(false); },
+                        [this](int8_t v) {
+                            base_chord_identity.degree = v;
+                            // files from before borrowed chords don't say, so start from not borrowed
+                            base_chord_identity.borrowed_scale = SCALE_GLOBAL;
+                            refresh_global_chord(false);
+                        },
                         [this]() -> int8_t { return base_chord_identity.degree; }
                     ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT  // allow global chord degree state to be saved at scene or project level, since it's more of a preference setting than a performance setting
                 );
@@ -352,6 +361,14 @@ public:
                         [this](int8_t v) { base_chord_identity.inversion = v; refresh_global_chord(false); },
                         [this]() -> int8_t { return base_chord_identity.inversion; }
                     ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT  // allow global chord inversion state to be saved at scene or project level, since it's more of a preference setting than a performance setting
+                );
+                register_setting(new LSaveableSetting<int>(
+                        "Global chord borrowed from",
+                        "Chord",
+                        nullptr,
+                        [this](int v) { base_chord_identity.borrowed_scale = (scale_index_t)v; refresh_global_chord(false); },
+                        [this]() -> int { return base_chord_identity.borrowed_scale; }
+                    ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT    // after the degree, which resets it
                 );
             #endif // ENABLE_SCALES
         }

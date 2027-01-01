@@ -145,6 +145,12 @@ Scales 35 to 40 are chromatic, major pentatonic, minor pentatonic, blues, whole 
 
 These scales aren't on the harmony walk.
 
+### Borrowed chords
+
+A chord can come from another scale on the key's root. Set its `borrowed_scale`: in C major, degree 4 borrowed from Aeolian is F minor, and degree 6 is A flat. The key doesn't change, so `scale_tones()` and scale quantising stay in C major while `chord_notes()` and chord quantising follow the borrowed chord.
+
+The Arranger saves it per chord. In its chord rows, press select past the inversion to choose the scale; a `'` after the degree marks a borrowed chord.
+
 ### Moving from the older functions
 
 These have been removed. In each, `harmony` is `conductor->get_harmony()`, `get_global_harmony()`, or a key and chord of your own; settings that can be "global" go in a `harmony_setting_t`, and `resolve()` fills them in.

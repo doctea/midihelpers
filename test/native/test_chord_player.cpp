@@ -185,3 +185,33 @@ void test_chord_player_plays_notes() {
 	player.stop();
 	TEST_ASSERT_TRUE(notes_off == expected);
 }
+
+// A borrowed chord is played from its own scale, and a chord generator playing its root finds it too.
+void test_chord_player_borrowed() {
+	scale_identity_t global_scale;      // C major
+	chord_identity_t global_chord = { CHORD::TRIAD, 6, 0, 5 };      // A flat major, from C minor
+	set_global_scale_identity_target(&global_scale);
+	set_global_chord_identity_target(&global_chord);
+
+	std::vector<int> notes;
+	auto ignore = [](int8_t, int8_t, int8_t) {};
+	ChordPlayer player([&](int8_t, int8_t note, int8_t) { notes.push_back(note); }, ignore);
+	player.play_chord(global_chord);
+	TEST_ASSERT_TRUE(notes == (std::vector<int> { 8, 12, 15 }));
+
+	// a chord that isn't borrowed, while the global one is
+	notes.clear();
+	player.play_chord(chord_identity_t { CHORD::TRIAD, 6, 0 });
+	TEST_ASSERT_TRUE(notes == (std::vector<int> { 9, 12, 16 }));
+	player.stop_chord();
+
+	notes.clear();
+	player.set_quantise(true);
+	player.set_play_chords(true);
+	player.set_selected_chord(CHORD::GLOBAL);
+	player.trigger_on_for_pitch(8, 100, CHORD::GLOBAL, CHORD_GLOBAL_INVERSION);
+	TEST_ASSERT_TRUE(notes == (std::vector<int> { 8, 12, 15 }));
+
+	set_global_scale_identity_target(nullptr);
+	set_global_chord_identity_target(nullptr);
+}

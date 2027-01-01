@@ -453,7 +453,7 @@ scale_t *make_scale_t_from_pattern(const scale_pattern_t *scale_signature, const
 }
 
 const char *get_chord_name(scale_identity_t scale, chord_identity_t chord, char *buffer, size_t buffer_size) {
-	const int scale_number = scale.scale_number;
+	const int scale_number = chord.get_source_scale(scale.scale_number);
 	if (
 		chord.degree < 1
 		|| chord.degree > PITCHES_PER_SCALE
@@ -467,7 +467,7 @@ const char *get_chord_name(scale_identity_t scale, chord_identity_t chord, char 
 	}
 
 	// get the note name for the chord root
-	int8_t chord_root = scale.root_note + scales[scale.scale_number]->valid_chromatic_pitches[chord.degree-1];
+	int8_t chord_root = scale.root_note + scales[scale_number]->valid_chromatic_pitches[chord.degree-1];
 	char root_name[NOTE_NAME_LENGTH];
 	snprintf(
 		buffer, 

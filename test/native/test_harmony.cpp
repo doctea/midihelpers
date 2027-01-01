@@ -124,3 +124,27 @@ void test_harmony_pentatonic() {
 	char roman[DEGREE_ROMAN_LENGTH];
 	TEST_ASSERT_EQUAL_STRING("iv ", harmony.scale.get_degree_roman(harmony.chord, roman, sizeof(roman)));
 }
+
+// Borrowed chords come from another scale on the same root, and leave the key alone.
+void test_harmony_borrowed() {
+	harmony_t harmony = { { SCALE_MAJOR, SCALE_ROOT_C }, { CHORD::TRIAD, 4, 0, 5 } };    // iv of C minor
+	char text[CHORD_NAME_LENGTH];
+	TEST_ASSERT_TRUE(as_vector(harmony.chord_notes(5)) == (std::vector<int> { 65, 68, 72 }));
+	TEST_ASSERT_EQUAL_STRING("iv ", harmony.scale.get_degree_roman(harmony.chord, text, sizeof(text)));
+
+	harmony.chord.degree = 6;       // A flat major
+	TEST_ASSERT_TRUE(as_vector(harmony.chord_notes(5)) == (std::vector<int> { 68, 72, 75 }));
+	TEST_ASSERT_EQUAL_STRING("bVI ", harmony.scale.get_degree_roman(harmony.chord, text, sizeof(text)));
+	TEST_ASSERT_EQUAL_STRING("G# Triad", get_chord_name(harmony.scale, harmony.chord, text, sizeof(text)));
+
+	TEST_ASSERT_TRUE(harmony.scale_tones().contains(69));       // the key still has A
+	TEST_ASSERT_FALSE(harmony.scale_tones().contains(68));
+	quantiser_t quantiser;
+	quantiser.mode = QUANTISE_MODE_CHORD;
+	TEST_ASSERT_EQUAL_INT(68, quantiser.apply(69, harmony));    // but the chord has A flat
+
+	chord_identity_t own = harmony.chord;
+	own.borrowed_scale = SCALE_GLOBAL;
+	TEST_ASSERT_TRUE(own.diff(harmony.chord));
+	TEST_ASSERT_EQUAL_INT(5, harmony_setting_t().resolve(harmony).chord.borrowed_scale);
+}

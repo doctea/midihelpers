@@ -143,19 +143,32 @@ class chord_identity_t {
 	CHORD::Type type = CHORD::TRIAD;
 	int8_t degree = -1;     // 1-based 
 	int8_t inversion = 0;
+	// A borrowed chord is built from another scale on the key's root: in C major, degree 4 borrowed from
+	// Aeolian (5) is F minor. SCALE_GLOBAL means it isn't borrowed, and comes from the key's own scale.
+	scale_index_t borrowed_scale = SCALE_GLOBAL;
 	//int8_t velocity = MIDI_MAX_VELOCITY;
 
 	bool diff(chord_identity_t other) const {
 		if (
 			this->type!=other.type ||
 			this->degree!=other.degree ||
-			this->inversion!=other.inversion
+			this->inversion!=other.inversion ||
+			this->borrowed_scale!=other.borrowed_scale
 		) return true;
 
 		return false;
 	}
 	bool is_valid_chord() const {
 		return this->degree>0;
+	}
+	bool is_borrowed() const {
+		return this->borrowed_scale >= 0 && this->borrowed_scale < NUMBER_SCALE_INDEXES;
+	}
+	// The scale that the chord is built from, in a key with this scale.
+	scale_index_t get_source_scale(scale_index_t key_scale) const {
+		if (is_borrowed())
+			return this->borrowed_scale;
+		return key_scale;
 	}
 
 	const char *get_name() {
@@ -188,7 +201,7 @@ class chord_identity_t {
 
 };
 // Buffer sizes for the text functions below, including the terminator.
-#define DEGREE_ROMAN_LENGTH 5
+#define DEGREE_ROMAN_LENGTH 6
 #define CHORD_NAME_LENGTH   16
 #define PITCH_STRING_LENGTH 40
 
@@ -223,7 +236,25 @@ class scale_identity_t {
 	}
 
 	// Writes to the caller's buffer, so it is safe from any core. Returns the buffer.
+	// A borrowed chord whose root isn't the key's own gets a flat or sharp: in C major, A flat is "bVI".
 	const char *get_degree_roman(chord_identity_t chord, char *buffer, size_t buffer_size) {
+		if (
+			chord.is_borrowed()
+			&& get_interval_above_degree(chord.degree, 2) >= 0
+			&& buffer_size > 1
+		) {
+			const int own_root = get_scale_step_interval(scale_number, chord.degree - 1);
+			const int borrowed_root = get_scale_step_interval(chord.borrowed_scale, chord.degree - 1);
+			scale_identity_t source = *this;
+			source.scale_number = chord.borrowed_scale;
+			chord.borrowed_scale = SCALE_GLOBAL;
+			if (borrowed_root == own_root)
+				return source.get_degree_roman(chord, buffer, buffer_size);
+			buffer[0] = borrowed_root < own_root ? 'b' : '#';
+			source.get_degree_roman(chord, buffer + 1, buffer_size - 1);
+			return buffer;
+		}
+
 		if (get_interval_above_degree(chord.degree, 2) < 0) {
 			snprintf(buffer, buffer_size, "? ");
 			return buffer;
@@ -322,8 +353,14 @@ struct harmony_t {
 	// Empty when there is no chord.
 	pitch_set_t chord_tones() const;
 
-	// The seven notes that degrees and chords are built from. The same as scale_tones(), except in scales
-	// that don't have seven notes.
+	// The scale that degrees and chords are built from: the key's, or the one that the chord is borrowed from.
+	scale_index_t get_chord_source_scale() const {
+		if (!chord.is_valid_chord())
+			return scale.scale_number;
+		return chord.get_source_scale(scale.scale_number);
+	}
+	// Its seven notes. The same as scale_tones(), except for borrowed chords, and in scales that don't have
+	// seven notes.
 	pitch_set_t chord_scale_tones() const;
 
 	// The scale degree (1-7) that a pitch is, or 0 if it isn't one of chord_scale_tones().
@@ -332,7 +369,8 @@ struct harmony_t {
 	// third degree of octave 4 is the C of octave 5.
 	int8_t degree_pitch(int degree, int octave = 0) const;
 
-	// The scale's own notes, counted from 1 at the key's root. In a mode these are the same as the degrees;
+	// The scale's own notes, counted from 1 at the key's root. In a mode these are the same as the degrees,
+	// unless the chord is borrowed;
 	// a pentatonic has 5. NOTE_OFF when there's no such note.
 	int scale_note_count() const;
 	int8_t scale_note(int number, int octave = 0) const;
