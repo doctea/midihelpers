@@ -10,7 +10,7 @@
 // Prints everything on Serial, so it needs no MIDI hardware.
 //
 // Build flags: -DENABLE_SCALES (and -DENABLE_PARAMETERS if you want the harmony parameters)
-// Libraries: foundling, midihelpers, Functional-Vlpp (doctea fork), LinkedList.
+// Libraries: foundling, midihelpers, Functional-Vlpp (doctea fork).
 
 #include <Arduino.h>
 #include "midi_helpers.h"

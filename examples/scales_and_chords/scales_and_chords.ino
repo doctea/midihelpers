@@ -4,7 +4,7 @@
 // library's sendNoteOn/sendNoteOff to play the chords for real.
 //
 // Build flag: -DENABLE_SCALES
-// Libraries: foundling, midihelpers, Functional-Vlpp (doctea fork), LinkedList.
+// Libraries: foundling, midihelpers, Functional-Vlpp (doctea fork).
 
 #include <Arduino.h>
 #include "midi_helpers.h"

@@ -16,7 +16,7 @@
 #include "bpm.h"
 #include "clock.h"
 
-#include <LinkedList.h>
+#include "GenericList.h"
 #include <functional-vlpp.h>
 
 #ifdef ENABLE_SCALES
@@ -376,7 +376,7 @@ public:
 
 // private:
     #ifdef ENABLE_TIME_SIGNATURE
-        LinkedList<time_sig_change_cb_t> _time_sig_callbacks;
+        GenericList<time_sig_change_cb_t> _time_sig_callbacks;
 
         void notify_time_sig_changed(time_sig_t ts) {
             for (auto& cb : _time_sig_callbacks) cb(ts);
@@ -424,7 +424,7 @@ public:
                 notify_harmony_changed();
         }
 
-        LinkedList<harmony_change_cb_t> _harmony_callbacks;
+        GenericList<harmony_change_cb_t> _harmony_callbacks;
 
         void notify_harmony_changed() {
             for (auto& cb : _harmony_callbacks) cb(global_scale_identity, global_chord_identity);

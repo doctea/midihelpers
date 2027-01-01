@@ -4,7 +4,9 @@
 #include "midi_helpers.h"
 #include <functional-vlpp.h>
 
-#include <util/atomic.h>
+#if defined(CORE_TEENSY)
+  #include <util/atomic.h>   // AVR/Teensy only; not used in here, but Teensy projects may be picking up ATOMIC_BLOCK via this
+#endif
 
 // Tracks which keys are held and which note each one was sent as, so that the right note can be
 // stopped later, whatever has happened to the key, chord or octave since. Two keys can be sent as the
