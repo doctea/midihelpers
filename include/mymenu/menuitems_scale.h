@@ -352,6 +352,11 @@ class LambdaScaleTakeoverSelector : public LambdaSelectorControl<DataType> {
         const int key_height = max_height;
         const int key_height_black = (key_height * 5) / 8;
 
+        harmony_t harmony;
+        harmony.scale.scale_number = scale_number;
+        harmony.scale.root_note = scale_root;
+        const pitch_set_t scale_tones = harmony.scale_tones();
+
         const uint16_t white_key_colour = C_WHITE;
         const uint16_t black_key_colour = tft->halfbright_565(C_WHITE);
 
@@ -362,7 +367,7 @@ class LambdaScaleTakeoverSelector : public LambdaSelectorControl<DataType> {
                 continue;
 
             x_pos = x + (white_index * key_width);
-            const bool in_scale = quantise_pitch_to_scale(note, scale_root, scale_number) == note;
+            const bool in_scale = scale_tones.contains(note);
 
             if (in_scale)
                 tft->fillRect(x_pos+2, y, key_width-key_gap-2, key_height-2, white_key_colour);
@@ -380,7 +385,7 @@ class LambdaScaleTakeoverSelector : public LambdaSelectorControl<DataType> {
             }
 
             x_pos = x + (white_index * key_width) - (key_width / 2);
-            const bool in_scale = quantise_pitch_to_scale(note, scale_root, scale_number) == note;
+            const bool in_scale = scale_tones.contains(note);
 
             if (in_scale)
                 tft->fillRect(x_pos+2, y, key_width-key_gap-2, key_height_black-2, black_key_colour);

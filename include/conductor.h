@@ -214,24 +214,29 @@ public:
             refresh_global_chord(); 
         }
 
-        // Convenience: quantise a pitch to the current global scale
-        int8_t quantise_to_scale(int8_t pitch) const {
-            return quantise_pitch_to_scale(
-                pitch, 
-                global_scale_identity.root_note, 
-                global_scale_identity.scale_number
-            );
+        // The key and the chord in effect, together.
+        harmony_t get_harmony() const {
+            return { global_scale_identity, global_chord_identity };
         }
 
-        // Convenience: quantise a pitch to the current global chord
+        // The global quantise mode as a quantiser: conductor->get_quantiser().apply(pitch, conductor->get_harmony())
+        quantiser_t get_quantiser() const {
+            quantiser_t quantiser;
+            quantiser.mode = global_quantise_mode;
+            return quantiser;
+        }
+
+        // Convenience: quantise a pitch to the current global scale
+        int8_t quantise_to_scale(int8_t pitch) const {
+            return snap_pitch(pitch, get_harmony().scale_tones());
+        }
+
+        // Convenience: quantise a pitch to the current global chord, or to the scale when no chord is set
         int8_t quantise_to_chord(int8_t pitch, int8_t range = 0) const {
-            return quantise_pitch_to_chord(
-                pitch, 
-                range,
-                global_scale_identity.root_note, 
-                global_scale_identity.scale_number, 
-                global_chord_identity
-            );
+            quantiser_t quantiser;
+            quantiser.mode = QUANTISE_MODE_CHORD;
+            quantiser.chord_range = range;
+            return quantiser.apply(pitch, get_harmony());
         }
     #endif // ENABLE_SCALES
 

@@ -143,3 +143,43 @@ void test_chord_type_bounds() {
 	// out-of-range note index
 	TEST_ASSERT_EQUAL_INT(-1, get_quantise_pitch_chord_note(60, CHORD::TRIAD, -1, SCALE_ROOT_C, 0));
 }
+
+// A player with its own key builds the whole chord in that key, root included.
+void test_chord_player_own_key() {
+	scale_identity_t global_scale;      // C major
+	set_global_scale_identity_target(&global_scale);
+
+	std::vector<int> notes;
+	auto ignore = [](int8_t, int8_t, int8_t) {};
+	ChordPlayer player([&](int8_t, int8_t note, int8_t) { notes.push_back(note); }, ignore);
+	player.set_scale_root(SCALE_ROOT_C_SHARP);
+	player.set_scale(SCALE_MAJOR);
+	player.play_chord(chord_identity_t { CHORD::TRIAD, 1, 0 });
+	set_global_scale_identity_target(nullptr);
+
+	const std::vector<int> expected = { 1, 5, 8 };     // C# F G#
+	TEST_ASSERT_TRUE(notes == expected);
+}
+
+void test_chord_player_plays_notes() {
+	std::vector<int> notes_on, notes_off;
+	int bass = NOTE_OFF, topline = NOTE_OFF;
+	auto ignore = [](int8_t, int8_t, int8_t) {};
+	ChordPlayer player(
+		[&](int8_t, int8_t note, int8_t) { notes_on.push_back(note); },
+		[&](int8_t, int8_t note, int8_t) { notes_off.push_back(note); },
+		[&](int8_t, int8_t note, int8_t) { bass = note; },
+		ignore,
+		[&](int8_t, int8_t note, int8_t) { topline = note; },
+		ignore
+	);
+	const harmony_t harmony = { { SCALE_MAJOR, SCALE_ROOT_C }, { CHORD::SEVENTH, 5, 1 } };
+	player.play(harmony.chord_notes(4));
+
+	const std::vector<int> expected = { 59, 62, 65, 67 };      // G7/B
+	TEST_ASSERT_TRUE(notes_on == expected);
+	TEST_ASSERT_EQUAL_INT(59, bass);
+	TEST_ASSERT_EQUAL_INT(67, topline);
+	player.stop();
+	TEST_ASSERT_TRUE(notes_off == expected);
+}
