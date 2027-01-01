@@ -136,10 +136,125 @@ void test_chord_type_bounds() {
 	TEST_ASSERT_EQUAL_STRING("---", instance.get_label());
 
 	// NONE has no notes
-	TEST_ASSERT_EQUAL_INT(NOTE_OFF, get_quantise_pitch_chord_note(60, CHORD::NONE, 0, SCALE_ROOT_C, 0));
+	const harmony_t c_major = { { SCALE_MAJOR, SCALE_ROOT_C }, { CHORD::TRIAD, 1, 0 } };
+	TEST_ASSERT_TRUE(c_major.chord_on(60, CHORD::NONE).empty());
 	// GLOBAL falls back to the global chord type, or TRIAD when there is none
-	TEST_ASSERT_EQUAL_INT(60, get_quantise_pitch_chord_note(60, CHORD::GLOBAL, 0, SCALE_ROOT_C, 0, 0, false));
-	TEST_ASSERT_EQUAL_INT(64, get_quantise_pitch_chord_note(60, CHORD::GLOBAL, 1, SCALE_ROOT_C, 0, 0, false));
-	// out-of-range note index
-	TEST_ASSERT_EQUAL_INT(-1, get_quantise_pitch_chord_note(60, CHORD::TRIAD, -1, SCALE_ROOT_C, 0));
+	CHORD::Type type = CHORD::GLOBAL;
+	int8_t inversion = CHORD_GLOBAL_INVERSION;
+	ChordPlayer::resolve_global_chord(type, inversion);
+	TEST_ASSERT_EQUAL_INT(CHORD::TRIAD, type);
+	TEST_ASSERT_EQUAL_INT(0, inversion);
+}
+
+// A player with its own key builds the whole chord in that key, root included.
+void test_chord_player_own_key() {
+	scale_identity_t global_scale;      // C major
+	set_global_scale_identity_target(&global_scale);
+
+	std::vector<int> notes;
+	auto ignore = [](int8_t, int8_t, int8_t) {};
+	ChordPlayer player([&](int8_t, int8_t note, int8_t) { notes.push_back(note); }, ignore);
+	player.set_scale_root(SCALE_ROOT_C_SHARP);
+	player.set_scale(SCALE_MAJOR);
+	player.play_chord(chord_identity_t { CHORD::TRIAD, 1, 0 });
+	set_global_scale_identity_target(nullptr);
+
+	const std::vector<int> expected = { 1, 5, 8 };     // C# F G#
+	TEST_ASSERT_TRUE(notes == expected);
+}
+
+void test_chord_player_plays_notes() {
+	std::vector<int> notes_on, notes_off;
+	int bass = NOTE_OFF, topline = NOTE_OFF;
+	auto ignore = [](int8_t, int8_t, int8_t) {};
+	ChordPlayer player(
+		[&](int8_t, int8_t note, int8_t) { notes_on.push_back(note); },
+		[&](int8_t, int8_t note, int8_t) { notes_off.push_back(note); },
+		[&](int8_t, int8_t note, int8_t) { bass = note; },
+		ignore,
+		[&](int8_t, int8_t note, int8_t) { topline = note; },
+		ignore
+	);
+	const harmony_t harmony = { { SCALE_MAJOR, SCALE_ROOT_C }, { CHORD::SEVENTH, 5, 1 } };
+	player.play(harmony.chord_notes(4));
+
+	const std::vector<int> expected = { 59, 62, 65, 67 };      // G7/B
+	TEST_ASSERT_TRUE(notes_on == expected);
+	TEST_ASSERT_EQUAL_INT(59, bass);
+	TEST_ASSERT_EQUAL_INT(67, topline);
+	player.stop();
+	TEST_ASSERT_TRUE(notes_off == expected);
+}
+
+// A borrowed chord is played from its own scale, and a chord generator playing its root finds it too.
+void test_chord_player_borrowed() {
+	scale_identity_t global_scale;      // C major
+	chord_identity_t global_chord = { CHORD::TRIAD, 6, 0, 5 };      // A flat major, from C minor
+	set_global_scale_identity_target(&global_scale);
+	set_global_chord_identity_target(&global_chord);
+
+	std::vector<int> notes;
+	auto ignore = [](int8_t, int8_t, int8_t) {};
+	ChordPlayer player([&](int8_t, int8_t note, int8_t) { notes.push_back(note); }, ignore);
+	player.play_chord(global_chord);
+	TEST_ASSERT_TRUE(notes == (std::vector<int> { 8, 12, 15 }));
+
+	// a chord that isn't borrowed, while the global one is
+	notes.clear();
+	player.play_chord(chord_identity_t { CHORD::TRIAD, 6, 0 });
+	TEST_ASSERT_TRUE(notes == (std::vector<int> { 9, 12, 16 }));
+	player.stop_chord();
+
+	notes.clear();
+	player.set_play_mode(ChordPlayer::play_mode_t::CHORDS);
+	player.set_selected_chord(CHORD::GLOBAL);
+	player.trigger_on_for_pitch(8, 100, CHORD::GLOBAL, CHORD_GLOBAL_INVERSION);
+	TEST_ASSERT_TRUE(notes == (std::vector<int> { 8, 12, 15 }));
+
+	set_global_scale_identity_target(nullptr);
+	set_global_chord_identity_target(nullptr);
+}
+
+// One choice of what to play, saved as the two settings that it used to be.
+void test_chord_player_play_mode() {
+	using play_mode_t = ChordPlayer::play_mode_t;
+	scale_identity_t global_scale;      // C major
+	set_global_scale_identity_target(&global_scale);
+
+	std::vector<int> notes;
+	auto ignore = [](int8_t, int8_t, int8_t) {};
+	ChordPlayer player([&](int8_t, int8_t note, int8_t) { notes.push_back(note); }, ignore);
+	player.setup_saveable_settings();
+	auto played = [&](play_mode_t mode) {
+		notes.clear();
+		player.set_play_mode(mode);
+		player.trigger_on_for_pitch(61);
+		return notes;
+	};
+	TEST_ASSERT_TRUE(played(play_mode_t::NOTES) == (std::vector<int> { 61 }));
+	TEST_ASSERT_TRUE(played(play_mode_t::SCALE_NOTES) == (std::vector<int> { 62 }));
+	TEST_ASSERT_TRUE(played(play_mode_t::CHORDS) == (std::vector<int> { 62, 65, 69 }));
+
+	// every old pair of settings, loaded over every mode
+	const play_mode_t modes[] = { play_mode_t::NOTES, play_mode_t::SCALE_NOTES, play_mode_t::CHORDS };
+	for (play_mode_t before : modes) {
+		for (int pair = 0 ; pair < 4 ; pair++) {
+			const bool quantise = pair & 1, play_chords = pair & 2;
+			play_mode_t expected = play_mode_t::NOTES;
+			if (quantise && play_chords)
+				expected = play_mode_t::CHORDS;
+			else if (quantise)
+				expected = play_mode_t::SCALE_NOTES;
+
+			player.set_play_mode(before);
+			TEST_ASSERT_TRUE(player.settings[0].setting->parse_key_value("quantise", quantise ? "1" : "0"));
+			TEST_ASSERT_TRUE(player.settings[1].setting->parse_key_value("play_chords", play_chords ? "1" : "0"));
+			TEST_ASSERT_TRUE(player.get_play_mode() == expected);
+			const std::string first = player.settings[0].setting->get_line();
+			const std::string second = player.settings[1].setting->get_line();
+			TEST_ASSERT_EQUAL(expected != play_mode_t::NOTES, first.substr(first.find('=') + 1) != "0" && first.substr(first.find('=') + 1) != "false");
+			TEST_ASSERT_EQUAL(expected == play_mode_t::CHORDS, second.substr(second.find('=') + 1) != "0" && second.substr(second.find('=') + 1) != "false");
+		}
+	}
+	set_global_scale_identity_target(nullptr);
 }

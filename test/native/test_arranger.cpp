@@ -759,6 +759,28 @@ void test_grid_second_round_trip() {
     TEST_ASSERT_EQUAL_INT(5, b.song_sections[3].grid[1].degree);
 }
 
+// Borrowed chords are saved after the rest, so that files without them still load, and read as not borrowed.
+void test_grid_borrowed_round_trip() {
+    chord_identity_t grid[CHORDS_PER_SECTION];
+    SaveableSectionGridSetting setting("grid", "", grid);
+    grid[0] = chord_identity_t{ CHORD::TRIAD, 1, 0 };
+    char old_line[SL_MAX_LINE], line[SL_MAX_LINE];
+    strcpy(old_line, strchr(setting.get_line(), '=') + 1);
+    TEST_ASSERT_NULL(strchr(old_line, ','));
+    TEST_ASSERT_EQUAL_INT(CHORDS_PER_SECTION * 6, strlen(old_line));
+
+    grid[2] = chord_identity_t{ CHORD::SEVENTH, 4, 1, 5 };
+    strcpy(line, strchr(setting.get_line(), '=') + 1);
+    grid[2] = chord_identity_t();
+    TEST_ASSERT_TRUE(setting.parse_key_value("grid", line));
+    TEST_ASSERT_EQUAL_INT(5, grid[2].borrowed_scale);
+    TEST_ASSERT_EQUAL_INT(4, grid[2].degree);
+    TEST_ASSERT_FALSE(grid[0].is_borrowed());
+
+    TEST_ASSERT_TRUE(setting.parse_key_value("grid", old_line));
+    TEST_ASSERT_FALSE(grid[2].is_borrowed());
+}
+
 // ── Entry point ────────────────────────────────────────────────────────
 
 void test_phrase_section_waits_for_boundary_and_overrides_playlist() {
@@ -824,7 +846,22 @@ void test_chord_player_inversions();
 void test_chord_player_octave_inversions();
 void test_chord_player_keeps_held_notes();
 void test_chord_type_bounds();
+void test_chord_player_own_key();
+void test_chord_player_plays_notes();
 void test_note_tracker_extra_note_off();
+void test_note_tracker_shared_note();
+void test_note_tracker_changed_note();
+void test_harmony_scale_tables();
+void test_harmony_chord_notes();
+void test_harmony_snap();
+void test_harmony_setting();
+void test_harmony_quantiser();
+void test_harmony_pentatonic();
+void test_harmony_borrowed();
+void test_chord_player_borrowed();
+void test_chord_player_play_mode();
+void test_conductor_borrowed_chord();
+void test_conductor_quantise_without_chord();
 void test_conductor_chord_offsets();
 void test_conductor_saves_base_chord();
 
@@ -835,7 +872,22 @@ int main(int /*argc*/, char** /*argv*/) {
     RUN_TEST(test_chord_player_octave_inversions);
     RUN_TEST(test_chord_player_keeps_held_notes);
     RUN_TEST(test_chord_type_bounds);
+    RUN_TEST(test_chord_player_own_key);
+    RUN_TEST(test_chord_player_plays_notes);
     RUN_TEST(test_note_tracker_extra_note_off);
+    RUN_TEST(test_note_tracker_shared_note);
+    RUN_TEST(test_note_tracker_changed_note);
+    RUN_TEST(test_harmony_scale_tables);
+    RUN_TEST(test_harmony_chord_notes);
+    RUN_TEST(test_harmony_snap);
+    RUN_TEST(test_harmony_setting);
+    RUN_TEST(test_harmony_quantiser);
+    RUN_TEST(test_harmony_pentatonic);
+    RUN_TEST(test_harmony_borrowed);
+    RUN_TEST(test_chord_player_borrowed);
+    RUN_TEST(test_chord_player_play_mode);
+    RUN_TEST(test_conductor_borrowed_chord);
+    RUN_TEST(test_conductor_quantise_without_chord);
     RUN_TEST(test_conductor_chord_offsets);
     RUN_TEST(test_conductor_saves_base_chord);
     RUN_TEST(test_on_restart_initial_state);
@@ -876,5 +928,6 @@ int main(int /*argc*/, char** /*argv*/) {
     RUN_TEST(test_ts_phase_offset_reset_on_section_change);
     RUN_TEST(test_bar_counting_in_3_4);
     RUN_TEST(test_grid_second_round_trip);
+    RUN_TEST(test_grid_borrowed_round_trip);
     return UNITY_END();
 }

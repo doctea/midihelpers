@@ -27,8 +27,11 @@ void setup() {
     // 1. Quantising: snap a chromatic run to D Dorian (D E F G A B C). Notes outside the scale
     //    move up to the next scale tone. Scale 1 is Dorian (0 = major; see scales[] for all 35).
     Serial.println("MIDI 60-71 quantised to D Dorian (midihelpers names MIDI 60 \"C5\"):");
+    harmony_t d_dorian;
+    d_dorian.scale.scale_number = 1;
+    d_dorian.scale.root_note = SCALE_ROOT_D;
     for (int8_t note = 60; note < 72; note++) {
-        const int8_t q = quantise_pitch_to_scale(note, SCALE_ROOT_D, 1);
+        const int8_t q = snap_pitch(note, d_dorian.scale_tones());
         Serial.printf("  %-4s -> %s\n", get_note_name_c(note), get_note_name_c(q));
     }
 

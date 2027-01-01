@@ -200,13 +200,17 @@ class HarmonyDisplay : public MenuItem {
 
         int c = 0;
 
-        int8_t scale_root_to_use = get_effective_scale_root(*scale_root);
-        scale_index_t scale_number_to_use = get_effective_scale_type(*scale_number);
-        quantise_mode_t mode = quantise_mode ? *quantise_mode : QUANTISE_MODE_NONE;
-
-        if (mode == QUANTISE_MODE_CHORD && (current_chord_identity == nullptr || !current_chord_identity->is_valid_chord())) {
-            mode = QUANTISE_MODE_SCALE;   // can't quantise to chord if no chord is set - quantise to scale instead
-        }
+        harmony_setting_t setting;
+        setting.scale.root_note = *scale_root;
+        setting.scale.scale_number = *scale_number;
+        if (current_chord_identity != nullptr)
+            setting.chord = *current_chord_identity;
+        else
+            setting.chord.type = CHORD::NONE;
+        quantiser_t quantiser;
+        if (quantise_mode != nullptr)
+            quantiser.mode = *quantise_mode;
+        const pitch_set_t allowed = quantiser.get_allowed_tones(setting.resolve(get_global_harmony()));
 
         // draw all white notes first
         for (int_fast8_t r = 0 ; r < NUM_CHROMATIC_NOTES ; r++) {
@@ -216,12 +220,7 @@ class HarmonyDisplay : public MenuItem {
             if (white_key) {
                 uint16_t colour = playing ? YELLOW : (white_key?C_WHITE:tft->halfbright_565(C_WHITE));
 
-                const bool valid = 
-                            mode == quantise_mode_t::QUANTISE_MODE_NONE
-                            ||
-                            (mode == quantise_mode_t::QUANTISE_MODE_CHORD && current_chord_identity != nullptr && current_chord_identity->is_valid_chord() && conductor->quantise_to_chord(r, 2) == r) 
-                            ||
-                            (mode == quantise_mode_t::QUANTISE_MODE_SCALE && quantise_pitch_to_scale(r, scale_root_to_use, scale_number_to_use)==r);
+                const bool valid = allowed.contains(r);
 
                 if (!valid) colour = tft->halfbright_565(colour);
 
@@ -245,12 +244,7 @@ class HarmonyDisplay : public MenuItem {
                 c++;
             } else {    // black key
                 uint16_t colour = playing ? YELLOW : (white_key?C_WHITE:tft->halfbright_565(C_WHITE));
-                const bool valid = 
-                            mode == quantise_mode_t::QUANTISE_MODE_NONE
-                            ||
-                            (mode == quantise_mode_t::QUANTISE_MODE_CHORD && current_chord_identity != nullptr && current_chord_identity->is_valid_chord() && conductor->quantise_to_chord(r, 2) == r) 
-                            ||
-                            (mode == quantise_mode_t::QUANTISE_MODE_SCALE && quantise_pitch_to_scale(r, scale_root_to_use, scale_number_to_use)==r);
+                const bool valid = allowed.contains(r);
                 if (!valid) colour = tft->halfbright_565(colour);
 
                 x_pos -= (key_width/2);

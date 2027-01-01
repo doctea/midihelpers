@@ -57,7 +57,7 @@ class ChordPlayer
         bool is_playing_topline = false;
         int8_t current_note = NOTE_OFF;
         int8_t current_bass_note = NOTE_OFF, current_topline_note = NOTE_OFF;
-        CHORD::Type last_chord = CHORD::NONE, current_chord = CHORD::NONE, selected_chord_number = CHORD::NONE;
+        CHORD::Type last_chord = CHORD::NONE, current_chord = CHORD::NONE, selected_chord_number = CHORD::TRIAD;
         int8_t inversion = 0;
 
         chord_instance_t current_chord_data;
@@ -67,7 +67,12 @@ class ChordPlayer
             int8_t velocity = MIDI_MAX_VELOCITY;
         #endif
 
-        bool quantise = false, play_chords = false;
+        // What trigger_on_for_pitch() plays for each pitch.
+        enum class play_mode_t : uint8_t {
+            NOTES,          // the pitch as it is
+            SCALE_NOTES,    // the pitch, moved to a note in this player's key
+            CHORDS          // a chord built on it, of the selected type
+        };
 
         // When a chord changes while one is playing: true stops every note and plays the new chord
         // (the original behaviour); false leaves notes that are in both chords playing, including the
@@ -100,19 +105,27 @@ class ChordPlayer
         int8_t get_scale_root() {
             return this->scale_root;
         }
-        void set_quantise(bool quantise) {
+        // This player's key, or the global one where it's set to that, with the global chord.
+        harmony_t get_harmony() const {
+            harmony_setting_t setting;
+            setting.scale.scale_number = this->scale;
+            setting.scale.root_note = this->scale_root;
+            return setting.resolve(get_global_harmony());
+        }
+        void set_play_mode(play_mode_t play_mode) {
+            if (this->play_mode == play_mode)
+                return;
             trigger_off_for_pitch_because_changed(this->current_note);
-            this->quantise = quantise;
+            this->play_mode = play_mode;
+            // files from before the play mode can have no chord type, which the menu doesn't offer
+            if (
+                play_mode == play_mode_t::CHORDS
+                && this->selected_chord_number == CHORD::NONE
+            )
+                this->selected_chord_number = CHORD::TRIAD;
         }
-        bool is_quantise() {
-            return this->quantise;
-        }
-        void set_play_chords(bool play_chords) {
-            trigger_off_for_pitch_because_changed(this->current_note);
-            this->play_chords = play_chords;
-        }
-        bool is_play_chords() {
-            return this->play_chords;
+        play_mode_t get_play_mode() const {
+            return this->play_mode;
         }
 
         int8_t get_inversion() {
@@ -195,7 +208,7 @@ class ChordPlayer
         }
 
         void stop_chord(int8_t pitch, CHORD::Type chord_number = CHORD::TRIAD, int8_t inversion = 0, uint8_t velocity = 0) {
-            if (debug) Serial_printf("\t---\nstop_chord: Stopping chord for %i (%s) - chord type %s, inversion %i\n", pitch, get_note_name_c(pitch), chords[chord_number].label, inversion);
+            if (debug) Serial_printf("\t---\nstop_chord: Stopping chord for %i (%s) - chord type %i, inversion %i\n", pitch, get_note_name_c(pitch), chord_number, inversion);
 
             // loop over the playing notes in the chord and stop them
             for (size_t i = 0 ; i < PITCHES_PER_CHORD /*&& ((n = this->current_chord_data.pitches[i]) >= 0)*/ ; i++) {
@@ -226,186 +239,65 @@ class ChordPlayer
             if (debug) Serial_println("---");
         }
 
-        void play_chord(chord_identity_t chord, uint8_t velocity = MIDI_MAX_VELOCITY) {
-            int8_t pitch = quantise_get_root_pitch_for_degree(chord.degree);
-            this->play_chord(pitch, chord.type, chord.inversion, velocity);
+        // Play some notes as a chord. The lowest also goes to the bass callbacks and the highest to the
+        // topline ones. If a chord is already playing, retrigger_held_notes decides what happens to it.
+        void play(const chord_notes_t &notes, uint8_t velocity = MIDI_MAX_VELOCITY) {
+            this->play_notes(notes, notes.bass(), CHORD::NONE, 0, velocity);
         }
-        // Works out a chord's notes, lowest first. A note that repeats the one before it is left out
-        // (inverted octave chords can put two tones on one pitch), as NOTE_OFF.
-        void get_chord_pitches(
-            int8_t pitch,
-            CHORD::Type chord_number,
-            int8_t inversion,
-            int8_t pitches[PITCHES_PER_CHORD]
-        ) {
-            int8_t previous_note = NOTE_OFF;
-            for (size_t i = 0 ; i < PITCHES_PER_CHORD ; i++)
-                pitches[i] = NOTE_OFF;
-            for (size_t i = 0 ; i < PITCHES_PER_CHORD ; i++) {
-                const int8_t note = get_quantise_pitch_chord_note(
-                    pitch,
-                    chord_number,
-                    i,
-                    this->get_scale_root(),
-                    this->get_scale(),
-                    inversion,
-                    true,
-                    this->debug
-                );
-                if (note < 0)
-                    break;
-                if (note != previous_note)
-                    pitches[i] = note;
-                previous_note = note;
-            }
+        void stop() {
+            this->stop_all();
         }
 
-        static bool chord_has_pitch(const int8_t pitches[PITCHES_PER_CHORD], int8_t note) {
-            for (size_t i = 0 ; i < PITCHES_PER_CHORD ; i++)
-                if (pitches[i] == note)
-                    return true;
-            return false;
+        // Play a chord by its degree, in this player's key.
+        void play_chord(chord_identity_t chord, uint8_t velocity = MIDI_MAX_VELOCITY) {
+            resolve_global_chord(chord.type, chord.inversion);
+            harmony_t harmony = this->get_harmony();
+            harmony.chord = chord;      // it might be borrowed from a different scale than the global chord
+            const int8_t root = harmony.degree_pitch(chord.degree);
+            this->play_notes(
+                harmony.chord_on(root, chord.type, chord.inversion),
+                root,
+                chord.type,
+                chord.inversion,
+                velocity
+            );
         }
 
         // CHORD::GLOBAL as the chord type, or CHORD_GLOBAL_INVERSION as the inversion, means whatever the
         // conductor's chord has (as SCALE_GLOBAL does for the scale). Work out what that is now.
         static void resolve_global_chord(CHORD::Type &chord_number, int8_t &inversion) {
-            chord_number = get_effective_chord_type(chord_number);
-            inversion = get_effective_chord_inversion(inversion);
-            if (inversion < 0)
-                inversion = 0;     // the conductor has no chord
+            harmony_setting_t setting;
+            setting.chord.type = chord_number;
+            setting.chord.inversion = inversion;
+            const harmony_t harmony = setting.resolve(get_global_harmony());
+            chord_number = harmony.chord.type;
+            inversion = harmony.chord.inversion;
         }
 
-        // Moves from the chord that's playing to a new one, leaving notes that are in both playing.
-        // All the note offs go before the note ons, for mono synths.
+        // Moves from the chord that's playing to a new one, leaving notes that are in both playing,
+        // whatever retrigger_held_notes is.
         void change_chord_keeping_held_notes(int8_t pitch, CHORD::Type chord_number, int8_t inversion, uint8_t velocity) {
             resolve_global_chord(chord_number, inversion);
-            int8_t new_pitches[PITCHES_PER_CHORD];
-            this->get_chord_pitches(pitch, chord_number, inversion, new_pitches);
-
-            int8_t new_bass = NOTE_OFF;
-            int8_t new_topline = NOTE_OFF;
-            for (size_t i = 0 ; i < PITCHES_PER_CHORD ; i++) {
-                const int8_t note = new_pitches[i];
-                if (!is_valid_note(note))
-                    continue;
-                if (!is_valid_note(new_bass) || note < new_bass)
-                    new_bass = note;
-                if (note > new_topline)
-                    new_topline = note;
-            }
-
-            chord_instance_t old_chord = this->current_chord_data;
-            for (size_t i = 0 ; i < PITCHES_PER_CHORD ; i++) {
-                const int8_t note = old_chord.pitches[i];
-                if (
-                    is_valid_note(note)
-                    && !chord_has_pitch(new_pitches, note)
-                )
-                    receive_note_off(channel, note, 0);
-            }
-            const bool bass_changed = new_bass != this->current_bass_note;
-            const bool topline_changed = new_topline != this->current_topline_note;
-            if (bass_changed)
-                stop_bass_note();
-            if (topline_changed)
-                stop_topline_note();
-
-            for (size_t i = 0 ; i < PITCHES_PER_CHORD ; i++) {
-                const int8_t note = new_pitches[i];
-                if (
-                    is_valid_note(note)
-                    && !chord_has_pitch(old_chord.pitches, note)
-                )
-                    receive_note_on(channel, note, velocity);
-            }
-            if (bass_changed)
-                play_bass_note(new_bass, velocity);
-            if (topline_changed)
-                play_topline_note(new_topline, velocity);
-
-            this->last_chord = this->current_chord;
-            this->last_chord_data = old_chord;
-            this->current_chord_data.clear();
-            this->current_chord_data.set(chord_number, pitch, inversion, velocity);
-            for (size_t i = 0 ; i < PITCHES_PER_CHORD ; i++)
-                this->current_chord_data.set_pitch(i, new_pitches[i]);
-            this->current_chord = chord_number;
-            this->is_playing_chord = true;
+            this->change_notes(
+                this->get_harmony().chord_on(pitch, chord_number, inversion),
+                pitch,
+                chord_number,
+                inversion,
+                velocity
+            );
         }
 
+        // Play a chord built on a pitch, which has to be in this player's key.
         void play_chord(int8_t pitch, CHORD::Type chord_number = CHORD::TRIAD, int8_t inversion = 0, uint8_t velocity = MIDI_MAX_VELOCITY) {
             resolve_global_chord(chord_number, inversion);
-            if (debug) Serial_printf("\t--- play_chord: playing chord for %i (%s) - chord type %s, inversion %i\n", pitch, get_note_name_c(pitch), chords[chord_number].label, inversion);
-            if (
-                is_playing_chord
-                && !this->retrigger_held_notes
-            ) {
-                this->change_chord_keeping_held_notes(pitch, chord_number, inversion, velocity);
-                return;
-            }
-            if (is_playing_chord)
-                this->stop_chord(this->current_chord_data);
-            int8_t n = -1;
-            this->current_chord_data.clear();
-            this->current_chord_data.set(chord_number, pitch, inversion, velocity);
-            //this->last_chord = current_chord;
-            current_chord = chord_number;
-            is_playing_chord = true;
-
-            uint8_t bass_note = MIDI_NUM_NOTES;       // for tracking lowest note so that we can send bass note separately if desired; needs to be unsigned
-            int8_t top_note = MIDI_MIN_NOTE-1;        // for tracking highest note so that we can send topline note separately if desired; needs to be signed
-
-            int8_t previously_played_note = -1; // avoid duplicating notes, like what happens sometimes when playing inverted +octaved chords..!
-            uint32_t time = millis();
-            for (
-                size_t i = 0 ; 
-                i < PITCHES_PER_CHORD && (
-                    // @@TODO: surely there must be a cleaner way to handle this loop condition,
-                    // without the potentially expensive function call and assigning inside it?
-                    (n = get_quantise_pitch_chord_note(
-                        pitch, chord_number, i, 
-                        this->get_scale_root(), this->get_scale(), 
-                        inversion, true, this->debug
-                    )) >= 0) ; 
-                i++
-            ) {
-                if (debug) Serial_printf("\t\tPlaying note\t[%i/%i]: %i\t(%s)\n", i+1, PITCHES_PER_CHORD, n, get_note_name_c(n));
-                if (n!=previously_played_note) {
-                    // only notes actually played are kept, as stop_chord() sends a note off for each one
-                    this->current_chord_data.set_pitch(i, n);
-                    receive_note_on(channel, n, velocity);
-                    if (is_valid_note(n) && n < bass_note)
-                        bass_note = n;
-                    else if (is_valid_note(n)) {
-                        if (debug) Serial_printf("\t\tNote %i isn't less than already-known lowest bass note (%i)\n", n, bass_note);
-                    }
-                    if (is_valid_note(n) && n > top_note)
-                        top_note = n;
-                    else if (is_valid_note(n)) {
-                        if (debug) Serial_printf("\t\tNote %i isn't greater than already-known highest topline note (%i)\n", n, top_note);
-                    }
-                } else {
-                    if (debug) Serial_printf("\t\tSkipping note\t[%i/%i]: %i\t(%s)\n", i+1, PITCHES_PER_CHORD, n, get_note_name_c(n));
-                }
-                previously_played_note = n;
-            }
-            if (debug) Serial_printf("play_chord took %i ms to generate chord notes\n", millis()-time);
-
-            // play the lowest note using the receive_note_on_bass callback
-            if (is_valid_note(bass_note)) {
-                play_bass_note(bass_note, velocity);
-            } else {
-                if (debug) Serial_printf("\t\tNo bass note to play - got %i\n", bass_note);
-            }
-            // play the highest note using the receive_note_on_topline callback
-            if (is_valid_note(top_note)) {
-                play_topline_note(top_note, velocity);
-            } else {
-                if (debug) Serial_printf("\t\tNo topline note to play - got %i\n", top_note);
-            }
-            if (debug) Serial_println("---");
-
+            if (debug) Serial_printf("\t--- play_chord: playing chord for %i (%s) - chord type %i, inversion %i\n", pitch, get_note_name_c(pitch), chord_number, inversion);
+            this->play_notes(
+                this->get_harmony().chord_on(pitch, chord_number, inversion),
+                pitch,
+                chord_number,
+                inversion,
+                velocity
+            );
         }
 
         void stop_all() {
@@ -445,8 +337,12 @@ class ChordPlayer
 
             if (!is_valid_note(pitch))
                 return;
-            if (this->is_quantise()) {
-                pitch = quantise_pitch_to_scale(pitch, this->scale_root, this->scale);
+            const bool will_play_chord = this->play_mode == play_mode_t::CHORDS && this->selected_chord_number != CHORD::NONE;
+            if (will_play_chord) {
+                // to a note that chords are built on, which might not be in the key
+                pitch = snap_pitch(pitch, this->get_harmony().chord_scale_tones());
+            } else if (this->play_mode != play_mode_t::NOTES) {
+                pitch = snap_pitch(pitch, this->get_harmony().scale_tones());
             }
             this->current_note = pitch;
 
@@ -454,14 +350,78 @@ class ChordPlayer
             #ifdef DEBUG_VELOCITY
                 this->velocity = velocity;
             #endif
-            if (!is_quantise() || !is_play_chords() || this->selected_chord_number==CHORD::NONE) {
+            if (!will_play_chord) {
                 this->receive_note_on(channel, pitch, velocity);
                 stop_bass_note();
                 stop_topline_note();
-            } else
+            } else {
                 this->play_chord(pitch, chord_number, inversion, velocity);
+            }
         }
 
+    private:
+        play_mode_t play_mode = play_mode_t::NOTES;
+
+        // what the chord is, for the displays and last_chord_data
+        void set_current_chord(const chord_notes_t &notes, int8_t root, CHORD::Type chord_number, int8_t inversion, uint8_t velocity) {
+            this->current_chord_data.clear();
+            this->current_chord_data.set(chord_number, root, inversion, velocity);
+            for (int i = 0 ; i < notes.count ; i++)
+                this->current_chord_data.set_pitch(i, notes.notes[i]);
+            this->current_chord = chord_number;
+            this->is_playing_chord = true;
+        }
+
+        void play_notes(const chord_notes_t &notes, int8_t root, CHORD::Type chord_number, int8_t inversion, uint8_t velocity) {
+            if (this->is_playing_chord && !this->retrigger_held_notes) {
+                this->change_notes(notes, root, chord_number, inversion, velocity);
+                return;
+            }
+            if (this->is_playing_chord)
+                this->stop_chord(this->current_chord_data);
+
+            this->set_current_chord(notes, root, chord_number, inversion, velocity);
+            for (int8_t note : notes)
+                receive_note_on(channel, note, velocity);
+            play_bass_note(notes.bass(), velocity);
+            play_topline_note(notes.topline(), velocity);
+        }
+
+        // All the note offs go before the note ons, for mono synths.
+        void change_notes(const chord_notes_t &notes, int8_t root, CHORD::Type chord_number, int8_t inversion, uint8_t velocity) {
+            const chord_instance_t old_chord = this->current_chord_data;
+            const bool bass_changed = notes.bass() != this->current_bass_note;
+            const bool topline_changed = notes.topline() != this->current_topline_note;
+
+            for (int8_t note : old_chord.pitches)
+                if (is_valid_note(note) && !notes.contains(note))
+                    receive_note_off(channel, note, 0);
+            if (bass_changed)
+                stop_bass_note();
+            if (topline_changed)
+                stop_topline_note();
+
+            for (int8_t note : notes)
+                if (!chord_has_pitch(old_chord.pitches, note))
+                    receive_note_on(channel, note, velocity);
+            if (bass_changed)
+                play_bass_note(notes.bass(), velocity);
+            if (topline_changed)
+                play_topline_note(notes.topline(), velocity);
+
+            this->last_chord = this->current_chord;
+            this->last_chord_data = old_chord;
+            this->set_current_chord(notes, root, chord_number, inversion, velocity);
+        }
+
+        static bool chord_has_pitch(const int8_t pitches[PITCHES_PER_CHORD], int8_t note) {
+            for (size_t i = 0 ; i < PITCHES_PER_CHORD ; i++)
+                if (pitches[i] == note)
+                    return true;
+            return false;
+        }
+
+    public:
     #ifdef ENABLE_SCREEN
         // for caching available_values to save a bit of RAM
         #if __cplusplus >= 201703L
@@ -487,7 +447,7 @@ class ChordPlayer
 
             //menuitems->add(new ToggleControl<bool>("Debug", &this->debug));
 
-            // TODO: move scale/key and quantise items to a dedicated class that can be re-used
+            // TODO: move scale/key and play mode items to a dedicated class that can be re-used
             // TODO: make mono, fake-poly, and true-poly versions of class:-
             //          mono forces one note at a time, and doesn't offer auto-chord function?
             //          fake-poly offers auto-chord functions
@@ -502,15 +462,25 @@ class ChordPlayer
                 true
             ));
 
-            SubMenuItemBar *bar = new SubMenuItemBar("Quantise / chords");
-            bar->add(new LambdaToggleControl("Quantise",    
-                [=](bool v) -> void { this->set_quantise(v); },
-                [=]() -> bool { return this->is_quantise(); }
-            ));
-            bar->add(new LambdaToggleControl("Play chords", 
-                [=](bool v) -> void { this->set_play_chords(v); },
-                [=]() -> bool { return this->is_play_chords(); }
-            ));
+            SubMenuItemBar *bar = new SubMenuItemBar("Notes / chords");
+            LambdaSelectorControl<int8_t> *play_mode_control = new LambdaSelectorControl<int8_t>(
+                "Play",
+                [=](int8_t v) -> void { this->set_play_mode(static_cast<play_mode_t>(v)); },
+                [=]() -> int8_t { return static_cast<int8_t>(this->get_play_mode()); },
+                nullptr,
+                true
+            );
+            // the same list for every player
+            static OptionList<LambdaSelectorControl<int8_t>::option> *play_mode_options = nullptr;
+            if (play_mode_options == nullptr) {
+                play_mode_control->add_available_value(static_cast<int8_t>(play_mode_t::NOTES), "Notes");
+                play_mode_control->add_available_value(static_cast<int8_t>(play_mode_t::SCALE_NOTES), "Scale");
+                play_mode_control->add_available_value(static_cast<int8_t>(play_mode_t::CHORDS), "Chords");
+                play_mode_options = play_mode_control->get_available_values();
+            } else {
+                play_mode_control->set_available_values(play_mode_options);
+            }
+            bar->add(play_mode_control);
 
             LambdaSelectorControl<CHORD::Type> *selected_chord_control = new LambdaSelectorControl<CHORD::Type>(
                 "Chord", 
@@ -558,21 +528,35 @@ class ChordPlayer
         virtual void setup_saveable_settings() override {
             ISaveableSettingHost::setup_saveable_settings();
 
+            // The play mode is saved as the two settings that it used to be, so files work in older and newer
+            // firmware. "quantise" comes first, and "play_chords" only counts when that's on.
             register_setting(new LSaveableSetting<bool>(
                     "quantise", 
                     "ChordPlayer",
-                    &this->quantise,
-                    [=](bool v) -> void { this->set_quantise(v); },
-                    [=]() -> bool { return this->is_quantise(); }
-            ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT);  // allow quantise to be saved at scene or project level, since it's more of a performance setting than a preference setting
+                    nullptr,
+                    [=](bool v) -> void {
+                        if (!v)
+                            this->set_play_mode(play_mode_t::NOTES);
+                        else if (this->get_play_mode() == play_mode_t::NOTES)
+                            this->set_play_mode(play_mode_t::SCALE_NOTES);
+                    },
+                    [=]() -> bool { return this->get_play_mode() != play_mode_t::NOTES; }
+            ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT);  // allow the play mode to be saved at scene or project level, since it's more of a performance setting than a preference setting
 
             register_setting(new LSaveableSetting<bool>(
                     "play_chords", 
                     "ChordPlayer",
-                    &this->play_chords,
-                    [=](bool v) -> void { this->set_play_chords(v); },
-                    [=]() -> bool { return this->is_play_chords(); }
-            ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT);  // allow play_chords to be saved at scene or project level, since it's more of a performance setting than a preference setting
+                    nullptr,
+                    [=](bool v) -> void {
+                        if (this->get_play_mode() == play_mode_t::NOTES)
+                            return;
+                        if (v)
+                            this->set_play_mode(play_mode_t::CHORDS);
+                        else
+                            this->set_play_mode(play_mode_t::SCALE_NOTES);
+                    },
+                    [=]() -> bool { return this->get_play_mode() == play_mode_t::CHORDS; }
+            ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT);
 
             register_setting(new LSaveableSetting<scale_index_t>(
                     "scale", 

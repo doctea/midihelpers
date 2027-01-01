@@ -93,24 +93,23 @@ class NoteHarmonyDisplay : public MenuItem {
 
         int c = 0;
 
-        int8_t scale_root_to_use = get_effective_scale_root(*scale_root);
-        scale_index_t scale_number_to_use = get_effective_scale_type(*scale_number);
-        quantise_mode_t mode = quantise_mode ? *quantise_mode : QUANTISE_MODE_NONE;
+        harmony_setting_t setting;      // the chord is the global one
+        setting.scale.root_note = *scale_root;
+        setting.scale.scale_number = *scale_number;
+        quantiser_t quantiser;
+        if (quantise_mode != nullptr)
+            quantiser.mode = *quantise_mode;
+        const pitch_set_t allowed = quantiser.get_allowed_tones(setting.resolve(get_global_harmony()));
 
         // draw all white notes first
         for (int_fast8_t r = 0 ; r < NUM_CHROMATIC_NOTES ; r++) {
             x_pos = c * key_width;
-            const bool playing = note_tracker->is_note_held_any_octave_transposed(r);
+            const bool playing = note_tracker->is_sounding_any_octave(r);
             const bool white_key = (r==0 || r==2 || r==4 || r==5 || r==7 || r==9 || r==11);
             if (white_key) {
                 uint16_t colour = playing ? YELLOW : (white_key?C_WHITE:tft->halfbright_565(C_WHITE));
 
-                const bool valid = 
-                            !mode 
-                            ||
-                            (mode == quantise_mode_t::QUANTISE_MODE_CHORD && conductor->quantise_to_chord(r) == r) 
-                            ||
-                            (mode == quantise_mode_t::QUANTISE_MODE_SCALE && quantise_pitch_to_scale(r, scale_root_to_use, scale_number_to_use)==r);
+                const bool valid = allowed.contains(r);
 
                 if (!valid) colour = tft->halfbright_565(colour);
 
@@ -127,19 +126,14 @@ class NoteHarmonyDisplay : public MenuItem {
         for (int_fast8_t r = 0 ; r < NUM_CHROMATIC_NOTES ; r++) {
             x_pos = c * key_width;
 
-            const bool playing = note_tracker->is_note_held_any_octave_transposed(r); //r == (*current_note % NUM_CHROMATIC_NOTES);
+            const bool playing = note_tracker->is_sounding_any_octave(r); //r == (*current_note % NUM_CHROMATIC_NOTES);
             const bool white_key = (r==0 || r==2 || r==4 || r==5 || r==7 || r==9 || r==11);
 
             if (white_key) {
                 c++;
             } else {    // black key
                 uint16_t colour = playing ? YELLOW : (white_key?C_WHITE:tft->halfbright_565(C_WHITE));
-                const bool valid = 
-                            !mode 
-                            ||
-                            (mode == quantise_mode_t::QUANTISE_MODE_CHORD && conductor->quantise_to_chord(r, 2) == r) 
-                            ||
-                            (mode == quantise_mode_t::QUANTISE_MODE_SCALE && quantise_pitch_to_scale(r, scale_root_to_use, scale_number_to_use)==r);
+                const bool valid = allowed.contains(r);
                 if (!valid) colour = tft->halfbright_565(colour);
 
                 x_pos -= (key_width/2);

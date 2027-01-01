@@ -42,6 +42,10 @@ class ScaleMenuItem : public MenuItem {
             pos.y = header(label, pos, selected, opened);
             //tft->printf("Root note %-3i => %3s\n", (int)root_note, (char*)get_note_name_c(root_note));
             if (full_display) {
+                harmony_t harmony;
+                harmony.scale.root_note = root_note;
+                harmony.scale.scale_number = scale_number;
+                const pitch_set_t scale_tones = harmony.scale_tones();
                 for (int i = 0 ; i < 24 ; i++) {
                     int note = root_note + i;
                     if (i==12)
@@ -49,7 +53,7 @@ class ScaleMenuItem : public MenuItem {
                     if (i>=12) 
                         tft->setCursor(tft->width()/2, tft->getCursorY());
 
-                    byte quantised_note = quantise_pitch_to_scale(note, root_note, scale_number);
+                    byte quantised_note = snap_pitch(note, scale_tones);
 
                     if (quantised_note != note) {
                         colours(false, BLUE);
@@ -323,9 +327,28 @@ class LambdaScaleTakeoverSelector : public LambdaSelectorControl<DataType> {
         if (!this->has_preview_scale_getter || !this->has_preview_root_getter)
             return false;
 
-        out_scale = get_effective_scale_type(this->preview_scale_getter_func());
-        out_root = get_effective_scale_root(this->preview_root_getter_func());
+        this->resolve_scale(
+            this->preview_scale_getter_func(),
+            this->preview_root_getter_func(),
+            out_scale,
+            out_root
+        );
         return out_scale>=0 && out_scale<(int)NUMBER_SCALES;
+    }
+
+    // the scale and root to show, with the global ones filled in
+    static void resolve_scale(
+        scale_index_t scale_number,
+        int8_t root,
+        scale_index_t &out_scale,
+        int8_t &out_root
+    ) {
+        harmony_setting_t setting;
+        setting.scale.scale_number = scale_number;
+        setting.scale.root_note = root;
+        const harmony_t harmony = setting.resolve(get_global_harmony());
+        out_scale = harmony.scale.scale_number;
+        out_root = harmony.scale.root_note;
     }
 
     static bool is_white_preview_key(int8_t note) {
@@ -352,6 +375,11 @@ class LambdaScaleTakeoverSelector : public LambdaSelectorControl<DataType> {
         const int key_height = max_height;
         const int key_height_black = (key_height * 5) / 8;
 
+        harmony_t harmony;
+        harmony.scale.scale_number = scale_number;
+        harmony.scale.root_note = scale_root;
+        const pitch_set_t scale_tones = harmony.scale_tones();
+
         const uint16_t white_key_colour = C_WHITE;
         const uint16_t black_key_colour = tft->halfbright_565(C_WHITE);
 
@@ -362,7 +390,7 @@ class LambdaScaleTakeoverSelector : public LambdaSelectorControl<DataType> {
                 continue;
 
             x_pos = x + (white_index * key_width);
-            const bool in_scale = quantise_pitch_to_scale(note, scale_root, scale_number) == note;
+            const bool in_scale = scale_tones.contains(note);
 
             if (in_scale)
                 tft->fillRect(x_pos+2, y, key_width-key_gap-2, key_height-2, white_key_colour);
@@ -380,7 +408,7 @@ class LambdaScaleTakeoverSelector : public LambdaSelectorControl<DataType> {
             }
 
             x_pos = x + (white_index * key_width) - (key_width / 2);
-            const bool in_scale = quantise_pitch_to_scale(note, scale_root, scale_number) == note;
+            const bool in_scale = scale_tones.contains(note);
 
             if (in_scale)
                 tft->fillRect(x_pos+2, y, key_width-key_gap-2, key_height_black-2, black_key_colour);
@@ -459,7 +487,8 @@ class LambdaScaleSelector : public LambdaScaleTakeoverSelector<DataType> {
 
     virtual const char *get_label() override {
         scale_index_t scale_number = (scale_index_t)this->get_current_value();
-        scale_number = get_effective_scale_type(scale_number);
+        int8_t unused_root;
+        this->resolve_scale(scale_number, SCALE_GLOBAL_ROOT, scale_number, unused_root);
         if (scale_number!=SCALE_GLOBAL)
             return (char*)scales[scale_number]->pattern->label;
         else
@@ -474,7 +503,6 @@ class LambdaScaleSelector : public LambdaScaleTakeoverSelector<DataType> {
         if (selected == SCALE_GLOBAL)
             return "Global";
 
-        selected = get_effective_scale_type(selected);
         if (selected>=0 && selected<(int)NUMBER_SCALES && scales[selected]!=nullptr && scales[selected]->pattern!=nullptr && scales[selected]->pattern->label!=nullptr)
             return scales[selected]->pattern->label;
 
@@ -485,15 +513,18 @@ class LambdaScaleSelector : public LambdaScaleTakeoverSelector<DataType> {
         if (!this->has_preview_root_getter)
             return false;
 
-        out_root = get_effective_scale_root(this->preview_root_getter_func());
-
         scale_index_t selected_scale = SCALE_GLOBAL;
         if (display_index>=0 && this->available_values!=nullptr && display_index<(int)this->available_values->size())
             selected_scale = this->available_values->get(display_index).value;
         else if (this->has_preview_scale_getter)
             selected_scale = this->preview_scale_getter_func();
 
-        out_scale = get_effective_scale_type(selected_scale);
+        this->resolve_scale(
+            selected_scale,
+            this->preview_root_getter_func(),
+            out_scale,
+            out_root
+        );
         return out_scale>=0 && out_scale<(int)NUMBER_SCALES;
     }
 };
@@ -694,6 +725,33 @@ class LambdaChordSubMenuItemBar : public SubMenuItemBar {
             0, MAX_INVERSIONS, true, true
         );
         this->add(inversion_selector);
+    }
+
+    // Adds a control for the scale that the chord is borrowed from: the key's own, or any seven-note one.
+    void add_borrowed_control(
+        vl::Func<void(scale_index_t)> borrowed_setter_func,
+        vl::Func<scale_index_t(void)> borrowed_getter_func
+    ) {
+        LambdaSelectorControl<scale_index_t> *borrowed_selector = new LambdaSelectorControl<scale_index_t>(
+            "Borrow from",
+            borrowed_setter_func,
+            borrowed_getter_func,
+            nullptr,
+            true,
+            true
+        );
+        // the same list for every one of these
+        static OptionList<LambdaSelectorControl<scale_index_t>::option> *borrowed_options = nullptr;
+        if (borrowed_options == nullptr) {
+            borrowed_selector->add_available_value(SCALE_GLOBAL, "[own key]");
+            for (int i = 0 ; i < NUMBER_SCALE_MODES ; i++)
+                borrowed_selector->add_available_value((scale_index_t)i, scales[i]->label);
+            borrowed_options = borrowed_selector->get_available_values();
+        } else {
+            borrowed_selector->set_available_values(borrowed_options);
+        }
+        borrowed_selector->flags.go_back_on_select = true;
+        this->add(borrowed_selector);
     }
 };
 
