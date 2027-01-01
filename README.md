@@ -76,7 +76,6 @@ lib_deps =
     https://github.com/doctea/foundling
     https://github.com/doctea/midihelpers
     https://github.com/doctea/Functional-Vlpp      ; doctea's fork
-    vortigont/LinkedList
     ; with USE_UCLOCK: the projects above build against doctea's uClock fork
     uClock=https://github.com/doctea/uClock#fix/external-sync
 ```
@@ -237,7 +236,6 @@ These are host checks, not proof of hardware behaviour. The native build also ne
 | `test/native/stubs/native_prelude.h` | Supplies Arduino types and Foundling debug wrappers to C++ sources, without affecting Unity's C files |
 | `test/native/stubs/Arduino.h` | Arduino types (`String`, `SerialStub`, `F()`, `constrain()`) |
 | `test/native/stubs/bpm.h` | Forwarder → real `include/bpm.h` (already native-compatible) |
-| `test/native/stubs/LinkedList.h` | std::vector-backed LinkedList stub |
 | `test/native/stubs/functional-vlpp.h` | std::function-backed vl::Func stub |
 | `test/native/stubs/scales.h` | Unused (real scales.h guards Arduino includes itself) |
 

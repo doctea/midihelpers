@@ -13,7 +13,7 @@
 
 #include "bpm.h"
 
-#include <LinkedList.h>
+#include "GenericList.h"
 #include <functional-vlpp.h>
 #include "saveloadlib.h"
 #ifdef ENABLE_STORAGE
@@ -846,8 +846,8 @@ public:
     }
 
 private:
-    LinkedList<chord_changed_cb_t>   _chord_cbs;
-    LinkedList<section_changed_cb_t> _section_cbs;
+    GenericList<chord_changed_cb_t>   _chord_cbs;
+    GenericList<section_changed_cb_t> _section_cbs;
     chord_sink_cb_t _chord_sink_cb;
 
     void notify_chord_changed(const chord_identity_t& chord, bool requantise) {
