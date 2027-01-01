@@ -834,6 +834,7 @@ void test_harmony_chord_notes();
 void test_harmony_snap();
 void test_harmony_setting();
 void test_harmony_quantiser();
+void test_harmony_pentatonic();
 void test_conductor_quantise_without_chord();
 void test_conductor_chord_offsets();
 void test_conductor_saves_base_chord();
@@ -855,6 +856,7 @@ int main(int /*argc*/, char** /*argv*/) {
     RUN_TEST(test_harmony_snap);
     RUN_TEST(test_harmony_setting);
     RUN_TEST(test_harmony_quantiser);
+    RUN_TEST(test_harmony_pentatonic);
     RUN_TEST(test_conductor_quantise_without_chord);
     RUN_TEST(test_conductor_chord_offsets);
     RUN_TEST(test_conductor_saves_base_chord);

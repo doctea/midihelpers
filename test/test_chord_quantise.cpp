@@ -43,6 +43,20 @@ static int chord_note(int pitch, int type, int tone, int root, int scale, int in
 // pitch-class arithmetic. Chord membership comes from the scale/chord tables,
 // not from the chord-note helper being tested.
 static bool scale_contains(int pitch, int root, int scale) {
+	static const std::vector<int> extra_scales_expected[] = {
+		{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 },
+		{ 0, 2, 4, 7, 9 },              // major pentatonic
+		{ 0, 3, 5, 7, 10 },             // minor pentatonic
+		{ 0, 3, 5, 6, 7, 10 },          // blues
+		{ 0, 2, 4, 6, 8, 10 },          // whole tone
+		{ 0, 1, 3, 4, 6, 7, 9, 10 }     // diminished
+	};
+	if (scale >= 35) {
+		for (int interval : extra_scales_expected[scale - 35])
+			if (pitch % 12 == (root + interval) % 12)
+				return true;
+		return false;
+	}
 	for (int degree = 0; degree < PITCHES_PER_SCALE; ++degree) {
 		if (
 			pitch % 12
@@ -360,7 +374,7 @@ void test_quantisation() {
 	set_global_scale_identity_target(nullptr);
 	set_global_chord_identity_target(nullptr);
 	std::printf(
-		"Quantisation checks passed: 53,760 scale cases and %lu chord cases.\n",
+		"Quantisation checks passed: 62,976 scale cases and %lu chord cases.\n",
 		checked
 	);
 }

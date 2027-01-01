@@ -339,8 +339,11 @@ class ChordPlayer
                 this->receive_note_on(channel, pitch, velocity);
                 stop_bass_note();
                 stop_topline_note();
-            } else
+            } else {
+                // in a scale without seven notes, this note might not be one that chords are built on
+                pitch = snap_pitch(pitch, this->get_harmony().chord_scale_tones());
                 this->play_chord(pitch, chord_number, inversion, velocity);
+            }
         }
 
     private:

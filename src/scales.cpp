@@ -25,6 +25,23 @@ static constexpr scale_pattern_t scale_pattern_table[NUMBER_SCALE_PATTERNS] = {
 	make_scale_pattern(4, "4. Byzantine", "h + h w h + h"),            // " this scale is commonly represented with the first and last half step each being represented with quarter tones:"
 };
 
+// The scales without seven notes. steps are those of the scale that the chords come from.
+static constexpr scale_pattern_t make_extra_pattern(int extra, const char *label, const char *interval_pattern) {
+	scale_pattern_t result { label, interval_pattern, {} };
+	const int chord_scale = extra_scales[extra].chord_scale;
+	for (int i = 0 ; i < PITCHES_PER_SCALE ; i++)
+		result.steps[i] = scale_pattern_steps[chord_scale / PITCHES_PER_SCALE][(chord_scale + i) % PITCHES_PER_SCALE];
+	return result;
+}
+static constexpr scale_pattern_t extra_pattern_table[NUMBER_EXTRA_SCALES] = {
+	make_extra_pattern(0, "Chromatic", "h h h h h h h h h h h h"),
+	make_extra_pattern(1, "Pentatonic", "w w + w +"),
+	make_extra_pattern(2, "Pentatonic", "+ w w + w"),
+	make_extra_pattern(3, "Blues", "+ w h h + w"),
+	make_extra_pattern(4, "Symmetric", "w w w w w w"),
+	make_extra_pattern(5, "Symmetric", "h w h w h w h w"),
+};
+
 const scale_pattern_t *scale_patterns[] = {
 	&scale_pattern_table[0],
 	&scale_pattern_table[1],
@@ -37,6 +54,13 @@ static constexpr scale_t make_scale(int scale_number, const char *label) {
 	scale_t result { label, &scale_pattern_table[scale_number / PITCHES_PER_SCALE], scale_number % PITCHES_PER_SCALE, {} };
 	for (int step = 0 ; step < PITCHES_PER_SCALE ; step++)
 		result.valid_chromatic_pitches[step] = get_scale_step_interval(scale_number, step);
+	return result;
+}
+
+static constexpr scale_t make_extra_scale(int extra, const char *label) {
+	scale_t result { label, &extra_pattern_table[extra], 0, {} };
+	for (int step = 0 ; step < PITCHES_PER_SCALE ; step++)
+		result.valid_chromatic_pitches[step] = get_scale_step_interval(NUMBER_SCALE_MODES + extra, step);
 	return result;
 }
 
@@ -80,6 +104,13 @@ static constexpr scale_t scale_table[NUMBER_SCALE_INDEXES] = {
 	make_scale(32, "Oriental"),
 	make_scale(33, "Ionian.#2.#5"),
 	make_scale(34, "Locrian.b3.bb7"),
+
+	make_extra_scale(0, "Chromatic"),
+	make_extra_scale(1, "Major pentatonic"),
+	make_extra_scale(2, "Minor pentatonic"),
+	make_extra_scale(3, "Blues"),
+	make_extra_scale(4, "Whole tone"),
+	make_extra_scale(5, "Diminished"),
 };
 
 const scale_t *scales[] = {
@@ -88,6 +119,7 @@ const scale_t *scales[] = {
 	&scale_table[14], &scale_table[15], &scale_table[16], &scale_table[17], &scale_table[18], &scale_table[19], &scale_table[20],
 	&scale_table[21], &scale_table[22], &scale_table[23], &scale_table[24], &scale_table[25], &scale_table[26], &scale_table[27],
 	&scale_table[28], &scale_table[29], &scale_table[30], &scale_table[31], &scale_table[32], &scale_table[33], &scale_table[34],
+	&scale_table[35], &scale_table[36], &scale_table[37], &scale_table[38], &scale_table[39], &scale_table[40],
 };
 
 //#define NUMBER_SCALES ((sizeof(scales)/sizeof(scale_t)))    // uses size of real scales[] array, ie existant scales, rather than the SCALE enum (which has an extra value to represent GLOBAL)
@@ -96,6 +128,8 @@ const size_t NUMBER_SCALES = sizeof(scales)/sizeof(scale_t*);
 const scale_index_t scale_smooth_order[] = {
 	29, 26, 19, 33, 23,  9,  3, 10, 24, 17, 31, 21,  7,  0, 14, 28, 25, 11,
 	 4, 18, 32, 22,  8,  2,  5,  1, 15, 12,  6, 13, 16, 30, 27, 20, 34,
+	// these have different numbers of notes, so they come after
+	36, 37, 38, 39, 40, 35,
 };
 const size_t NUMBER_SCALE_SMOOTH_ORDER = sizeof(scale_smooth_order)/sizeof(scale_smooth_order[0]);
 
@@ -316,9 +350,10 @@ void print_scale(int8_t root_note, scale_index_t scale_number) {
 		get_note_name_c(root_note), 
 		root_note
 	);
-	for (int i = 0 ; i < PITCHES_PER_SCALE ; i++) {
-		int note = root_note + scales[scale_number]->valid_chromatic_pitches[i];
-		Serial_printf("%-3s ", get_note_name_c(note));
+	const pitch_set_t scale_tones = harmony.scale_tones();
+	for (int i = 0 ; i < 12 ; i++) {
+		if (scale_tones.contains(root_note + i))
+			Serial_printf("%-3s ", get_note_name_c(root_note + i));
 	}
 	Serial_println();
 }

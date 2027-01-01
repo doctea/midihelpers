@@ -55,6 +55,18 @@ bool harmony_t::has_chord() const {
 }
 
 pitch_set_t harmony_t::scale_tones() const {
+	if (!has_key() || scale.scale_number < NUMBER_SCALE_MODES)
+		return chord_scale_tones();
+
+	const uint16_t notes = extra_scales[scale.scale_number - NUMBER_SCALE_MODES].notes;
+	pitch_set_t tones;
+	for (int interval = 0 ; interval < 12 ; interval++)
+		if ((notes >> interval) & 1)
+			tones.add(scale.root_note + interval);
+	return tones;
+}
+
+pitch_set_t harmony_t::chord_scale_tones() const {
 	if (!has_key())
 		return pitch_set_t::all();
 	pitch_set_t tones;
@@ -80,6 +92,32 @@ int harmony_t::degree_of(int pitch) const {
 		if ((scale.root_note + get_interval(scale.scale_number, step)) % 12 == pitch % 12)
 			return step + 1;
 	return 0;
+}
+
+int harmony_t::scale_note_count() const {
+	if (!has_key())
+		return 0;
+	int count = 0;
+	for (int pitch = 0 ; pitch < 12 ; pitch++)
+		if (scale_tones().contains(pitch))
+			count++;
+	return count;
+}
+
+int8_t harmony_t::scale_note(int number, int octave) const {
+	if (number < 1 || number > scale_note_count())
+		return NOTE_OFF;
+	const pitch_set_t tones = scale_tones();
+	int interval = 0;
+	while (number > 1) {
+		interval++;
+		if (tones.contains(scale.root_note + interval))
+			number--;
+	}
+	const int pitch = scale.root_note + interval + octave * 12;
+	if (pitch < 0 || pitch > 127)
+		return NOTE_OFF;
+	return pitch;
 }
 
 int harmony_t::get_interval_above_degree(int degree, int steps) const {

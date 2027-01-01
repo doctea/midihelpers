@@ -58,6 +58,9 @@ void test_harmony_snap() {
 		inverted.chord.inversion = inversion;
 		TEST_ASSERT_EQUAL_INT(64, snap_pitch(62, inverted.chord_tones(), snap_t::NEAREST));
 	}
+	TEST_ASSERT_EQUAL_INT(7, harmony.scale_note_count());
+	for (int degree = 1; degree <= 7; ++degree)
+		TEST_ASSERT_EQUAL_INT(harmony.degree_pitch(degree, 4), harmony.scale_note(degree, 4));
 	TEST_ASSERT_EQUAL_INT(NOTE_OFF, snap_pitch(62, harmony.chord_tones(), snap_t::NEAREST, 1));
 	TEST_ASSERT_EQUAL_INT(NOTE_OFF, snap_pitch(62, pitch_set_t()));
 
@@ -105,4 +108,19 @@ void test_harmony_quantiser() {
 	harmony.chord.degree = 0;       // no chord: uses the scale
 	TEST_ASSERT_EQUAL_INT(62, quantiser.apply(61, harmony));
 	TEST_ASSERT_EQUAL_INT(QUANTISE_MODE_SCALE, quantiser.get_effective_mode(harmony));
+}
+
+// Scales without seven notes: notes go to the scale, and chords come from a seven-note one.
+void test_harmony_pentatonic() {
+	harmony_t harmony = { { 37, SCALE_ROOT_A }, { CHORD::TRIAD, 4, 0 } };     // A minor pentatonic: A C D E G
+	TEST_ASSERT_EQUAL_STRING("Minor pentatonic", scales[37]->label);
+	TEST_ASSERT_EQUAL_INT(67, snap_pitch(65, harmony.scale_tones()));       // F goes to G
+	TEST_ASSERT_EQUAL_INT(65, snap_pitch(65, harmony.chord_scale_tones())); // but chords can use it
+	TEST_ASSERT_EQUAL_INT(5, harmony.scale_note_count());
+	TEST_ASSERT_EQUAL_INT(7, harmony.scale_note(5) - 12);       // the fifth note is G
+	TEST_ASSERT_EQUAL_INT(NOTE_OFF, harmony.scale_note(6));
+	// the chords of A minor: degree 4 is D minor
+	TEST_ASSERT_TRUE(as_vector(harmony.chord_notes(4)) == (std::vector<int> { 62, 65, 69 }));
+	char roman[DEGREE_ROMAN_LENGTH];
+	TEST_ASSERT_EQUAL_STRING("iv ", harmony.scale.get_degree_roman(harmony.chord, roman, sizeof(roman)));
 }

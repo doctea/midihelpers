@@ -43,7 +43,7 @@ typedef int8_t scale_index_t;
 // ── Scale tables ────────────────────────────────────────────────────────
 // A scale's number is its pattern's number times 7, plus its mode (the degree it starts from).
 constexpr int NUMBER_SCALE_PATTERNS = 5;
-constexpr int NUMBER_SCALE_INDEXES = NUMBER_SCALE_PATTERNS * PITCHES_PER_SCALE;
+constexpr int NUMBER_SCALE_MODES = NUMBER_SCALE_PATTERNS * PITCHES_PER_SCALE;
 constexpr int8_t scale_pattern_steps[NUMBER_SCALE_PATTERNS][PITCHES_PER_SCALE] = {
 	{ 2, 2, 1, 2, 2, 2, 1 },    // natural
 	{ 2, 1, 2, 2, 2, 2, 1 },    // melodic
@@ -52,8 +52,34 @@ constexpr int8_t scale_pattern_steps[NUMBER_SCALE_PATTERNS][PITCHES_PER_SCALE] =
 	{ 1, 3, 1, 2, 1, 3, 1 },    // byzantine
 };
 
-// Semitones from the scale's root to a step of the scale (0-based, below 7).
+// Scales that don't have seven notes, numbered on from the modes. Chords need a seven-note scale to be
+// built from, so each of these borrows one: in C major pentatonic, notes are quantised to C D E G A, and
+// the chords are those of C major.
+struct extra_scale_t {
+	uint16_t notes;             // the notes above the root, as in pitch_set_t
+	scale_index_t chord_scale;  // the mode that its degrees and chords come from
+};
+constexpr int NUMBER_EXTRA_SCALES = 6;
+constexpr extra_scale_t extra_scales[NUMBER_EXTRA_SCALES] = {
+	{ 0xFFF, 0 },       // chromatic: major
+	{ 0x295, 0 },       // major pentatonic: major
+	{ 0x4A9, 5 },       // minor pentatonic: natural minor
+	{ 0x4E9, 5 },       // blues: natural minor
+	{ 0x555, 10 },      // whole tone: lydian dominant
+	{ 0x6DB, 18 },      // diminished (half-whole): mixolydian flat 2
+};
+constexpr int NUMBER_SCALE_INDEXES = NUMBER_SCALE_MODES + NUMBER_EXTRA_SCALES;
+
+// The seven-note scale that a scale's degrees and chords come from: itself, for a mode.
+constexpr scale_index_t get_chord_scale(int scale_number) {
+	if (scale_number >= NUMBER_SCALE_MODES)
+		return extra_scales[scale_number - NUMBER_SCALE_MODES].chord_scale;
+	return scale_number;
+}
+
+// Semitones from the scale's root to a step of its seven-note scale (0-based, below 7).
 constexpr int8_t get_scale_step_interval(int scale_number, int step) {
+	scale_number = get_chord_scale(scale_number);
 	int interval = 0;
 	for (int i = 0 ; i < step ; i++)
 		interval += scale_pattern_steps[scale_number / PITCHES_PER_SCALE][(scale_number + i) % PITCHES_PER_SCALE];
@@ -296,18 +322,27 @@ struct harmony_t {
 	// Empty when there is no chord.
 	pitch_set_t chord_tones() const;
 
-	// The scale degree (1-7) that a pitch is, or 0 if it isn't in the scale.
+	// The seven notes that degrees and chords are built from. The same as scale_tones(), except in scales
+	// that don't have seven notes.
+	pitch_set_t chord_scale_tones() const;
+
+	// The scale degree (1-7) that a pitch is, or 0 if it isn't one of chord_scale_tones().
 	int degree_of(int pitch) const;
 	// A scale degree's pitch, or NOTE_OFF. Degrees are counted up from the key's root, so in A minor the
 	// third degree of octave 4 is the C of octave 5.
 	int8_t degree_pitch(int degree, int octave = 0) const;
+
+	// The scale's own notes, counted from 1 at the key's root. In a mode these are the same as the degrees;
+	// a pentatonic has 5. NOTE_OFF when there's no such note.
+	int scale_note_count() const;
+	int8_t scale_note(int number, int octave = 0) const;
 
 	// Semitones from a degree up to the note that many scale steps above it. Needs a key.
 	int get_interval_above_degree(int degree, int steps) const;
 
 	// The current chord, with its root where degree_pitch() puts it.
 	chord_notes_t chord_notes(int octave = 0) const;
-	// A chord built on a pitch. Empty if the pitch isn't in the scale.
+	// A chord built on a pitch. Empty if the pitch isn't one of chord_scale_tones().
 	chord_notes_t chord_on(int8_t pitch, CHORD::Type type, int8_t inversion = 0) const;
 };
 

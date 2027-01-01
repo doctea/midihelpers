@@ -136,6 +136,15 @@ int8_t note = quantiser.apply(61, harmony);
 - A quantiser in chord mode uses the scale while no chord is set.
 - `ChordPlayer::play()` takes the notes from `chord_notes()` or `chord_on()`.
 
+### Scales without seven notes
+
+Scales 35 to 40 are chromatic, major pentatonic, minor pentatonic, blues, whole tone and diminished (half-whole). Notes are quantised to the scale's own notes. Chords need a seven-note scale, so they come from a related one: major for chromatic and major pentatonic, natural minor for minor pentatonic and blues, lydian dominant for whole tone, and mixolydian flat 2 for diminished. So a chord can hold notes that the scale doesn't.
+
+- `scale_tones()`, `scale_note()` and `scale_note_count()` are the scale's own notes.
+- `chord_scale_tones()`, `degree_pitch()` and `chord_notes()` use the seven-note scale.
+
+These scales aren't on the harmony walk.
+
 ### Moving from the older functions
 
 These have been removed. In each, `harmony` is `conductor->get_harmony()`, `get_global_harmony()`, or a key and chord of your own; settings that can be "global" go in a `harmony_setting_t`, and `resolve()` fills them in.

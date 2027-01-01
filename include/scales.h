@@ -36,6 +36,7 @@ struct scale_t {
     const scale_pattern_t *pattern = nullptr;
     const int rotation = 0;
 
+    // the seven notes that chords are built from; harmony_t::scale_tones() gives the scale's own notes
     int8_t valid_chromatic_pitches[PITCHES_PER_SCALE];
 };
 
@@ -63,6 +64,7 @@ extern const size_t NUMBER_SCALES;
     GLOBAL
 };*/
 // Scale types ordered so each step moves exactly one non-root note by a semitone (non-wrapping).
+// The scales without seven notes come after those.
 extern const scale_index_t scale_smooth_order[];
 extern const size_t NUMBER_SCALE_SMOOTH_ORDER;
 
