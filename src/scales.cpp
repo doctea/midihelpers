@@ -9,55 +9,85 @@
 
 #include "scales.h"
 
-// Change array declaration to use pointers
-const scale_pattern_t *scale_patterns[] = {
-	make_scale_pattern_t_from_string("w w h w w w h", "0. Natural"),
-	make_scale_pattern_t_from_string("w h w w w w h", "1. Melodic"),
-	make_scale_pattern_t_from_string("w w h w h + h", "2. Harmonic Major"),
-	make_scale_pattern_t_from_string("w h w w h + h", "3. Harmonic Minor"),
-	make_scale_pattern_t_from_string("h + h w h + h", "4. Byzantine"),            // " this scale is commonly represented with the first and last half step each being represented with quarter tones:"
+// The tables are worked out at compile time, so they live in flash and take no heap.
+static constexpr scale_pattern_t make_scale_pattern(int pattern, const char *label, const char *interval_pattern) {
+	scale_pattern_t result { label, interval_pattern, {} };
+	for (int i = 0 ; i < PITCHES_PER_SCALE ; i++)
+		result.steps[i] = scale_pattern_steps[pattern][i];
+	return result;
+}
+
+static constexpr scale_pattern_t scale_pattern_table[NUMBER_SCALE_PATTERNS] = {
+	make_scale_pattern(0, "0. Natural", "w w h w w w h"),
+	make_scale_pattern(1, "1. Melodic", "w h w w w w h"),
+	make_scale_pattern(2, "2. Harmonic Major", "w w h w h + h"),
+	make_scale_pattern(3, "3. Harmonic Minor", "w h w w h + h"),
+	make_scale_pattern(4, "4. Byzantine", "h + h w h + h"),            // " this scale is commonly represented with the first and last half step each being represented with quarter tones:"
 };
 
-const scale_t* scales[] = {
-	make_scale_t_from_pattern(scale_patterns[0], "Ionian", 0),
-	make_scale_t_from_pattern(scale_patterns[0], "Dorian", 1),
-	make_scale_t_from_pattern(scale_patterns[0], "Phrygian", 2),
-	make_scale_t_from_pattern(scale_patterns[0], "Lydian", 3),
-	make_scale_t_from_pattern(scale_patterns[0], "Mixolydian", 4),
-	make_scale_t_from_pattern(scale_patterns[0], "Aeolian", 5),
-	make_scale_t_from_pattern(scale_patterns[0], "Locrian", 6),
+const scale_pattern_t *scale_patterns[] = {
+	&scale_pattern_table[0],
+	&scale_pattern_table[1],
+	&scale_pattern_table[2],
+	&scale_pattern_table[3],
+	&scale_pattern_table[4],
+};
 
-	make_scale_t_from_pattern(scale_patterns[1], "Melodic Minor", 0),
-	make_scale_t_from_pattern(scale_patterns[1], "Dorian.b2", 1),
-	make_scale_t_from_pattern(scale_patterns[1], "Lydian.aug", 2),
-	make_scale_t_from_pattern(scale_patterns[1], "Lydian.dom", 3),
-	make_scale_t_from_pattern(scale_patterns[1], "Mixolydian.b6", 4),
-	make_scale_t_from_pattern(scale_patterns[1], "Locrian.#2", 5),
-	make_scale_t_from_pattern(scale_patterns[1], "Superlocrian", 6),
+static constexpr scale_t make_scale(int scale_number, const char *label) {
+	scale_t result { label, &scale_pattern_table[scale_number / PITCHES_PER_SCALE], scale_number % PITCHES_PER_SCALE, {} };
+	for (int step = 0 ; step < PITCHES_PER_SCALE ; step++)
+		result.valid_chromatic_pitches[step] = get_scale_step_interval(scale_number, step);
+	return result;
+}
 
-	make_scale_t_from_pattern(scale_patterns[2], "Harm. Major", 0),
-	make_scale_t_from_pattern(scale_patterns[2], "Dorian.b5", 1),
-	make_scale_t_from_pattern(scale_patterns[2], "Phrygian.b4", 2),
-	make_scale_t_from_pattern(scale_patterns[2], "Lydian.b3", 3),
-	make_scale_t_from_pattern(scale_patterns[2], "Mixolydian.b2", 4),
-	make_scale_t_from_pattern(scale_patterns[2], "Lydian.Aug.#2", 5),
-	make_scale_t_from_pattern(scale_patterns[2], "Locrian.bb7", 6),
+static constexpr scale_t scale_table[NUMBER_SCALE_INDEXES] = {
+	make_scale(0, "Ionian"),
+	make_scale(1, "Dorian"),
+	make_scale(2, "Phrygian"),
+	make_scale(3, "Lydian"),
+	make_scale(4, "Mixolydian"),
+	make_scale(5, "Aeolian"),
+	make_scale(6, "Locrian"),
 
-	make_scale_t_from_pattern(scale_patterns[3], "Harm. Minor", 0),
-	make_scale_t_from_pattern(scale_patterns[3], "Locrian.#6", 1),
-	make_scale_t_from_pattern(scale_patterns[3], "Ionian.#5", 2),
-	make_scale_t_from_pattern(scale_patterns[3], "Dorian.#4", 3),
-	make_scale_t_from_pattern(scale_patterns[3], "Phrygian dom", 4),
-	make_scale_t_from_pattern(scale_patterns[3], "Lydian.#2", 5),
-	make_scale_t_from_pattern(scale_patterns[3], "Superlocrian.bb7", 6),
+	make_scale(7, "Melodic Minor"),
+	make_scale(8, "Dorian.b2"),
+	make_scale(9, "Lydian.aug"),
+	make_scale(10, "Lydian.dom"),
+	make_scale(11, "Mixolydian.b6"),
+	make_scale(12, "Locrian.#2"),
+	make_scale(13, "Superlocrian"),
 
-	make_scale_t_from_pattern(scale_patterns[4], "Double harm.maj", 0),
-	make_scale_t_from_pattern(scale_patterns[4], "Lydian.#2.#6", 1),
-	make_scale_t_from_pattern(scale_patterns[4], "Ultraphrygian", 2),
-	make_scale_t_from_pattern(scale_patterns[4], "Hungarian minor", 3),
-	make_scale_t_from_pattern(scale_patterns[4], "Oriental", 4),
-	make_scale_t_from_pattern(scale_patterns[4], "Ionian.#2.#5", 5),
-	make_scale_t_from_pattern(scale_patterns[4], "Locrian.b3.bb7", 6),
+	make_scale(14, "Harm. Major"),
+	make_scale(15, "Dorian.b5"),
+	make_scale(16, "Phrygian.b4"),
+	make_scale(17, "Lydian.b3"),
+	make_scale(18, "Mixolydian.b2"),
+	make_scale(19, "Lydian.Aug.#2"),
+	make_scale(20, "Locrian.bb7"),
+
+	make_scale(21, "Harm. Minor"),
+	make_scale(22, "Locrian.#6"),
+	make_scale(23, "Ionian.#5"),
+	make_scale(24, "Dorian.#4"),
+	make_scale(25, "Phrygian dom"),
+	make_scale(26, "Lydian.#2"),
+	make_scale(27, "Superlocrian.bb7"),
+
+	make_scale(28, "Double harm.maj"),
+	make_scale(29, "Lydian.#2.#6"),
+	make_scale(30, "Ultraphrygian"),
+	make_scale(31, "Hungarian minor"),
+	make_scale(32, "Oriental"),
+	make_scale(33, "Ionian.#2.#5"),
+	make_scale(34, "Locrian.b3.bb7"),
+};
+
+const scale_t *scales[] = {
+	&scale_table[0], &scale_table[1], &scale_table[2], &scale_table[3], &scale_table[4], &scale_table[5], &scale_table[6],
+	&scale_table[7], &scale_table[8], &scale_table[9], &scale_table[10], &scale_table[11], &scale_table[12], &scale_table[13],
+	&scale_table[14], &scale_table[15], &scale_table[16], &scale_table[17], &scale_table[18], &scale_table[19], &scale_table[20],
+	&scale_table[21], &scale_table[22], &scale_table[23], &scale_table[24], &scale_table[25], &scale_table[26], &scale_table[27],
+	&scale_table[28], &scale_table[29], &scale_table[30], &scale_table[31], &scale_table[32], &scale_table[33], &scale_table[34],
 };
 
 //#define NUMBER_SCALES ((sizeof(scales)/sizeof(scale_t)))    // uses size of real scales[] array, ie existant scales, rather than the SCALE enum (which has an extra value to represent GLOBAL)
@@ -275,6 +305,14 @@ chord_identity_t get_global_chord_identity() {
 	return {CHORD::TRIAD, -1, 0};
 }
 
+harmony_t get_global_harmony() {
+	harmony_t harmony;
+	harmony.scale.root_note = get_global_scale_root();
+	harmony.scale.scale_number = get_effective_scale_type(SCALE_GLOBAL);
+	harmony.chord = get_global_chord_identity();
+	return harmony;
+}
+
 int8_t get_global_chord_degree() {
 	if (global_chord_identity!=nullptr)
 		return global_chord_identity->degree;
@@ -319,20 +357,21 @@ scale_index_t get_effective_scale_type(scale_index_t scale_number) {
 	return scale_number;
 }
 
+// ── The older functions, on top of harmony_t ───────────────────────────
+static harmony_t resolve_harmony(
+	int8_t scale_root,
+	scale_index_t scale_number,
+	chord_identity_t chord = { CHORD::NONE, 0, 0 }
+) {
+	harmony_setting_t setting;
+	setting.scale.root_note = scale_root;
+	setting.scale.scale_number = scale_number;
+	setting.chord = chord;
+	return setting.resolve(get_global_harmony());
+}
+
 int8_t quantise_get_root_pitch_for_degree(int8_t degree, int8_t scale_root, scale_index_t scale_number) {
-	if (degree<1 || degree>PITCHES_PER_SCALE)
-		return -1;
-
-	scale_root = get_effective_scale_root(scale_root);
-	scale_number = get_effective_scale_type(scale_number);
-	if (scale_root == SCALE_GLOBAL_ROOT || scale_number == SCALE_GLOBAL)
-		return NOTE_OFF;
-
-	int8_t result = scale_root + scales[scale_number]->valid_chromatic_pitches[degree-1];
-
-	//Serial.printf("quantise_get_root_pitch_for_degree(%i, %i, %s) - scale_number=%i and scale_root=%i (%s) => %i (%s)\n", degree, scale_root, scales[scale_number].label, scale_number, scale_root, get_note_name_c(scale_root), result, get_note_name_c(result));
-
-	return result;
+	return resolve_harmony(scale_root, scale_number).degree_pitch(degree);
 }
 
 PROGMEM
@@ -342,42 +381,8 @@ int8_t quantise_pitch_to_scale(
 	scale_index_t scale_number, 
 	bool debug
 ) {
-	if (!is_valid_note(pitch))
-		return NOTE_OFF;
-		
-	//debug = true;
-
-	// check whether the scale_root and scale_number should be replaced with global versions...
-	// and if no value is set for global, return unquantised note and/or default to major scale
-	scale_root = get_effective_scale_root(scale_root);
-	scale_number = get_effective_scale_type(scale_number);
-	
-	if (
-		scale_root == SCALE_GLOBAL_ROOT
-		|| scale_number == SCALE_GLOBAL
-	)
-		return pitch;
-	if (debug) Serial_printf("quantise_pitch_to_scale(%s,\t%s,\t%s)\n", get_note_name_c(pitch), get_note_name_c(scale_root), scales[scale_number]->label);
-
-	int next_pitch = MIDI_MAX_NOTE + 1;
-	int previous_pitch = NOTE_OFF;
-	for (int index = 0; index < PITCHES_PER_SCALE; ++index) {
-		const int interval = scales[scale_number]->valid_chromatic_pitches[index];
-		if (!is_valid_note(interval))
-			continue;
-
-		const int pitch_class = (scale_root + interval + 12) % 12;
-		const int candidate = pitch + (pitch_class - pitch % 12 + 12) % 12;
-		if (candidate < next_pitch)
-			next_pitch = candidate;
-		if (candidate - 12 > previous_pitch)
-			previous_pitch = candidate - 12;
-	}
-
-	// Keep upward snapping, but use the nearest lower tone at the MIDI ceiling.
-	int result = next_pitch;
-	if (next_pitch > MIDI_MAX_NOTE)
-		result = previous_pitch;
+	// with no root anywhere, scale_tones() is every note, so the pitch comes back as it is
+	const int8_t result = snap_pitch(pitch, resolve_harmony(scale_root, scale_number).scale_tones());
 	if (debug)
 		Serial_printf("quantise_pitch_to_scale(%i) -> %i\n", pitch, result);
 	return result;
@@ -395,101 +400,23 @@ int8_t quantise_pitch_to_chord(
 	if (!is_valid_note(pitch))
 		return NOTE_OFF;
 
-	//debug = true;
-
-	// check whether the scale_root and scale_number should be replaced with global versions...
-	// and if no value is set for global, return unquantised note and/or default to major scale
-	scale_root = get_effective_scale_root(scale_root);
-	scale_number = get_effective_scale_type(scale_number);
-	chord_identity.degree = get_effective_chord_degree(chord_identity.degree);
-	chord_identity.type = get_effective_chord_type(chord_identity.type);
-	chord_identity.inversion = get_effective_chord_inversion(chord_identity.inversion);
-
-	if (scale_root == SCALE_GLOBAL_ROOT)
+	harmony_t harmony = resolve_harmony(scale_root, scale_number, chord_identity);
+	if (harmony.scale.root_note == SCALE_GLOBAL_ROOT || harmony.chord.degree <= 0)
 		return pitch;
+	if (harmony.chord.degree > PITCHES_PER_SCALE)
+		harmony.chord.degree = PITCHES_PER_SCALE;
 
-	// just return the last valid pitch found if we don't need to filter by chord
-	if (chord_identity.degree<=0) {
-		return pitch;
-	} else { //if (chord_identity.chord_degree>0) {
-		if (debug) Serial_printf("quantise_chord(%s, %s, %s, %i) - chord_degree>0\n", get_note_name_c(pitch), get_note_name_c(scale_root), scales[scale_number]->label, chord_identity.degree);
-		int8_t chord_root_pitch = quantise_get_root_pitch_for_degree(chord_identity.degree, scale_root, scale_number);
-
-		if (debug) {
-			Serial_printf("\tchord_root_pitch=%3s (%i)\t", get_note_name_c(chord_root_pitch), chord_root_pitch);
-			//Serial.printf("\tchord type=%s\t", chords[chord_identity.chord_type].label);
-			Serial_printf("\tchord notes (chord_type=%s %i): ", chords[chord_identity.type].label, chord_identity.type);
-		}
-
-		int8_t nearest_found = -1;
-		int nearest_distance = quantised_to_nearest_tolerance;
-
-		for (int i = 0; i < PITCHES_PER_CHORD; ++i) {
-			const int8_t chord_note = get_quantise_pitch_chord_note(
-				chord_root_pitch,
-				chord_identity.type,
-				i,
-				scale_root,
-				scale_number,
-				chord_identity.inversion,
-				true,
-				debug
-			);
-			if (chord_note < 0)
-				break;
-
-			const int pitch_class = chord_note % 12;
-			if (pitch_class == pitch % 12)
-				return pitch;
-
-			if (quantised_to_nearest_tolerance <= 0)
-				continue;
-
-			// A nearby chord tone can lie across either octave boundary.
-			const int same_octave_note = (pitch / 12) * 12 + pitch_class;
-			for (int octave_offset = -1; octave_offset <= 1; ++octave_offset) {
-				const int candidate = same_octave_note + octave_offset * 12;
-				if (candidate < MIDI_MIN_NOTE || candidate > MIDI_MAX_NOTE)
-					continue;
-
-				const int distance = abs(candidate - pitch);
-				if (distance <= nearest_distance) {
-					nearest_distance = distance;
-					nearest_found = candidate;
-				}
-			}
-		}
-		if (nearest_found >= 0) {
-			if (debug) 
-				Serial_printf("\tnearest distance is %i, returning nearest note %i (%s)\n", nearest_distance, nearest_found, get_note_name_c(nearest_found));
-			return nearest_found;
-		}
-		if (debug) Serial_println("\tno chord note found, returning no note!");
-		return NOTE_OFF;
-	}
-}
-
-// Find how many scale steps above the chord root the Nth lowest note of an inverted chord is.
-// Inversion raises that many of the lowest tones by an octave. Inversions beyond the number of
-// tones carry on upwards, raising the lowest tones a second time.
-// The result has to be sorted, not just rotated, because a ninth spans more than an octave.
-static int get_inverted_chord_steps(const chord_t &chord, int note_of_chord, int inversion) {
-	int steps[PITCHES_PER_CHORD];
-	for (int tone = 0; tone < chord.num_tones; ++tone) {
-		int octaves_raised = inversion / chord.num_tones;
-		if (tone < inversion % chord.num_tones)
-			octaves_raised += 1;
-		const int raised_steps = chord.degree_number[tone] + octaves_raised * PITCHES_PER_SCALE;
-
-		// insert in ascending order
-		int position = tone;
-		while (position > 0 && steps[position - 1] > raised_steps) {
-			steps[position] = steps[position - 1];
-			--position;
-		}
-		steps[position] = raised_steps;
-	}
-	return steps[note_of_chord];
+	if (quantised_to_nearest_tolerance < 0)
+		quantised_to_nearest_tolerance = 0;
+	const int8_t result = snap_pitch(
+		pitch,
+		harmony.chord_tones(),
+		snap_t::NEAREST,
+		quantised_to_nearest_tolerance
+	);
+	if (debug)
+		Serial_printf("quantise_pitch_to_chord(%i, tolerance %i) -> %i\n", pitch, quantised_to_nearest_tolerance, result);
+	return result;
 }
 
 // find the Nth note of a given chord in a given scale
@@ -503,111 +430,34 @@ int8_t get_quantise_pitch_chord_note(
 	bool reorder_notes,
 	bool debug
 ) {
-	//bool debug = false; //true;
-
 	// GLOBAL (-1) and NONE (8) aren't rows of chords[], so resolve and check before indexing it
 	chord_number = get_effective_chord_type(chord_number);
 	if (chord_number < 0 || chord_number >= CHORD::NONE)
 		return NOTE_OFF;
-
-	if (note_of_chord < 0 || note_of_chord>=PITCHES_PER_CHORD || chords[chord_number].degree_number[note_of_chord]==-1)
-		return -1;
-
-	scale_root = get_effective_scale_root(scale_root);
-	scale_number = get_effective_scale_type(scale_number);
-	if (scale_root == SCALE_GLOBAL_ROOT || scale_number == SCALE_GLOBAL)
+	if (note_of_chord < 0 || note_of_chord >= chords[chord_number].num_tones)
 		return NOTE_OFF;
 
-	// get pointers to the selected scale and chord 
-	const scale_t *sc = scales[scale_number];
-	const chord_t *ch = &chords[chord_number];
+	const harmony_t harmony = resolve_harmony(scale_root, scale_number);
+	const int degree = harmony.degree_of(chord_root);
+	if (degree == 0)    // the root isn't in the scale
+		return NOTE_OFF;
 
-	#ifdef DEBUG_CHORDS
-		if (debug) {
-			Serial_printf("get_quantise_pitch_chord_note(%3s,", get_note_name_c(chord_root));
-			Serial_printf("\t%s, %i, %s, %s):\t", ch->label, note_of_chord, get_note_name_c(scale_root), sc->label);
-			Serial_printf("chord_root%12=%s,\t", get_note_name_c(chord_root%12));
-		}
-	#endif
-
-	// need to find the scale degree of the pitch in the chosen scale...
-	// eg if pitch is a C and scale_root is C Major, then degree number should be 0
-	//    if pitch is a D and scale_root is C Major, then degree number should be 1
-	//    if pitch is a D and scale_root is D Major, then degree number should be 2...
-	int root_pitch_degree = -1;
-	int root_pitch_offset = -1;
-	for (int i = 0 ; i < PITCHES_PER_SCALE ; i++) {
-		if ((scale_root+sc->valid_chromatic_pitches[i])%12==chord_root%12) {
-			root_pitch_degree = i;
-			root_pitch_offset = sc->valid_chromatic_pitches[i];
-			break;
-		}
-	}
-
-	// pitch isn't in the scale, return nothing
-	if (root_pitch_degree==-1) {
-		#ifdef DEBUG_CHORDS
-		if (debug) Serial_printf("got root_pitch_degree of -1, so %s isn't in scale?  returning nothing\t\t!!!!\n", get_note_name_c(chord_root%12));
-		#endif
-		return -1;
-	}
-
-	// find the degree number and octave offset from the chord spelling
-	int8_t chord_root_pitch = chord_root - root_pitch_offset;
-	int chord_steps = ch->degree_number[note_of_chord];
-	if (reorder_notes)
-		chord_steps = get_inverted_chord_steps(*ch, note_of_chord, inversion);
-	int8_t chord_target_degree = (root_pitch_degree + chord_steps) % PITCHES_PER_SCALE;
-	int8_t chord_target_octave = (root_pitch_degree + chord_steps) / PITCHES_PER_SCALE;
-
-	// C E G                                                                  C E G
-	// To invert a chord, move the bottom note up an octave.  yields E G C    E G C   first+1
-	// To get a second inversion triad, move the third up an octave. G C E    G C E   first+1, second+1
-	// A triad with the 5th of the chord in the bass is called a triad in second inversion.
-
-	// For example, the notes of the C dominant 7th chord are C, E, G and Bb. 
-	// In root position, the notes of Cdom7 are C-E-G-Bb. 
-	// In its 1st inversion, it’s               E-G-Bb-C.   first+1                       so when inversion = 1, 0 should be raised
-	// In its 2nd inversion, it’s               G-Bb-C-E.   first+1, second+1             so when inversion = 2, 0 and 1 should be raised
-	// In its 3rd inversion, it’s               Bb-C-E-G.   first+1, second+1, third+1    so when inversion = 3, 0 and 1 and 2 should be raised
-
+	int steps[PITCHES_PER_CHORD];
+	get_chord_steps(chord_number, inversion, steps);
+	int step = steps[note_of_chord];
 	if (!reorder_notes) {
 		// raise the same notes, but leave them in chord-spelling order
-		if (/*inversion>0 &&*/ inversion > note_of_chord) {
-			if (debug) Serial_printf("inversion is %i and note_of_chord is %i, so increasing chord_target_octave + 1 to %i\n", inversion, note_of_chord, chord_target_octave+1);
-			chord_target_octave += 1;
-		}
-	}
-	chord_target_octave = constrain(chord_target_octave, 0, MAXIMUM_OCTAVE);
-
-	// no note at this position in the chord, return nothing
-	if (chord_target_degree==-1) {
-		#ifdef DEBUG_CHORDS
-			if (debug) Serial_printf("got chord_target_degree of -1, returning nothing\t\t!!!!\n");
-		#endif
-		return -1;
+		step = chords[chord_number].degree_number[note_of_chord];
+		if (inversion > note_of_chord)
+			step += PITCHES_PER_SCALE;
 	}
 
-	#ifdef DEBUG_CHORDS
-		if (debug) Serial_printf("got chord_root_pitch %3s (%i), \t", get_note_name_c(chord_root_pitch), chord_root_pitch);
-		if (debug) Serial_printf("got chord_target_degree (%i), \t", chord_target_degree);
-		if (debug) Serial_printf("got chord_target_octave (%i), \t", chord_target_octave);
-	#endif
-
-	// then when we know the degree number and octave offset, we can use note_of_chord as on offset on it to discover the real pitch to use
-	int8_t actual_pitch = 
-		(chord_target_octave*12) + sc->valid_chromatic_pitches[chord_target_degree];
-	actual_pitch += chord_root_pitch;
-
-	#ifdef DEBUG_CHORDS
-		if (debug) Serial_printf("got note %3s (%i)", get_note_name_c(actual_pitch), actual_pitch);
-		if (debug) Serial_println();
-	#endif
-
-	if (!is_valid_note(actual_pitch))
-		return -1;
-
-	return actual_pitch;
+	const int result = chord_root + harmony.get_interval_above_degree(degree, step);
+	if (debug)
+		Serial_printf("get_quantise_pitch_chord_note(%i, type %i, note %i) -> %i\n", chord_root, chord_number, note_of_chord, result);
+	if (result > MIDI_MAX_NOTE)
+		return NOTE_OFF;
+	return result;
 }
 
 

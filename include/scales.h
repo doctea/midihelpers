@@ -17,23 +17,7 @@
 #endif
 
 #include "midi_helpers.h"
-
-#define SCALE_ROOT_C       0
-#define SCALE_ROOT_C_SHARP 1
-#define SCALE_ROOT_D       2
-#define SCALE_ROOT_D_SHARP 3
-#define SCALE_ROOT_E       4
-#define SCALE_ROOT_F       5
-#define SCALE_ROOT_F_SHARP 6
-#define SCALE_ROOT_G       7
-#define SCALE_ROOT_G_SHARP 8
-#define SCALE_ROOT_A       9
-#define SCALE_ROOT_A_SHARP 10
-#define SCALE_ROOT_B       11
-
-#define PITCHES_PER_SCALE 7
-
-#define SCALE_GLOBAL_ROOT (-1)
+#include "harmony.h"
 
 #define MAX_INVERSIONS     4
 
@@ -78,11 +62,6 @@ extern const size_t NUMBER_SCALES;
     //test,
     GLOBAL
 };*/
-typedef int8_t scale_index_t;
-#define SCALE_MAJOR 0
-#define SCALE_FIRST SCALE_MAJOR
-#define SCALE_GLOBAL (-1)
-
 // Scale types ordered so each step moves exactly one non-root note by a semitone (non-wrapping).
 extern const scale_index_t scale_smooth_order[];
 extern const size_t NUMBER_SCALE_SMOOTH_ORDER;
@@ -98,185 +77,11 @@ bool harmony_walk_get(int index, int8_t &root, scale_index_t &scale);
 int harmony_walk_find_index(int8_t root, scale_index_t scale);
 const char *harmony_walk_get_label(int index);
 
-#define PITCHES_PER_CHORD 4
 #define MAXIMUM_INVERSIONS  PITCHES_PER_CHORD
-struct chord_t {
-    const char *label;
-    int8_t degree_number[PITCHES_PER_CHORD];
-    int8_t num_tones = 3;
-};
-
-const chord_t chords[] = {
-    { "Triad",       { 0, 2, 4, NOTE_OFF  }, 3 },
-    { "Sus 2",       { 0, 1, 4, NOTE_OFF  }, 3 },
-    { "Sus 4",       { 0, 3, 4, NOTE_OFF  }, 3 },
-    { "Seven",       { 0, 2, 4,  6        }, 4 },
-    { "Ninth",       { 0, 2, 6,  8        }, 4 },
-    { "Oct+1",       { 0, 7, NOTE_OFF, NOTE_OFF }, 2 },
-    { "Oct+2",       { 0, 7, 14, NOTE_OFF }, 3 },
-    { "Oct+3",       { 0, 7, 14, 21       }, 4 },
-};
-
-
 #ifdef ENABLE_SCREEN
     #include "menu.h"
     extern labelled_value_list_t<int8_t> degree_value_label_list;
 #endif
-
-
-// Quantisation mode for note outputs and displays
-// NONE: no quantisation, SCALE: quantise to scale, CHORD: quantise to chord
-typedef enum quantise_mode_t : int8_t {
-    QUANTISE_MODE_NONE = 0,
-    QUANTISE_MODE_SCALE = 1,
-    QUANTISE_MODE_CHORD = 2
-} quantise_mode_t;
-
-// An inversion of -1 means the conductor's (global) chord inversion, as CHORD::GLOBAL does for the type.
-#define CHORD_GLOBAL_INVERSION (-1)
-
-namespace CHORD {
-    // @@TODO: make this an enum class and update code accordingly
-    typedef int Type;
-    const int 
-        GLOBAL = -1,
-        TRIAD = 0,
-        SUS2 = 1,
-        SUS4 = 2,
-        SEVENTH = 3,
-        NINTH = 4,
-        OCTAVE_1 = 5,
-        OCTAVE_2 = 6,
-        OCTAVE_3 = 7,
-        NONE = 8;
-    // enum Type : int {
-    //     GLOBAL = -1,
-    //     TRIAD = 0,
-    //     SUS2 = 1,
-    //     SUS4 = 2,
-    //     SEVENTH = 3,
-    //     NINTH = 4,
-    //     OCTAVE_1 = 5,
-    //     OCTAVE_2 = 6,
-    //     OCTAVE_3 = 7,
-    //     NONE = 8,
-    // };
-};
-
-#define NUMBER_CHORDS (sizeof(chords)/sizeof(chord_t))
-
-
-class chord_identity_t {
-    public:
-    CHORD::Type type = CHORD::TRIAD;
-    int8_t degree = -1;     // 1-based 
-    int8_t inversion = 0;
-    //int8_t velocity = MIDI_MAX_VELOCITY;
-
-    bool diff(chord_identity_t other) const {
-        if (
-            this->type!=other.type ||
-            this->degree!=other.degree ||
-            this->inversion!=other.inversion
-        ) return true;
-
-        return false;
-    }
-    bool is_valid_chord() const {
-        return this->degree>0;
-    }
-
-    const char *get_name() {
-        if (type < 0 || type >= CHORD::NONE)    // GLOBAL and NONE aren't rows of chords[]
-            return "---";
-        return chords[type].label;
-    }
-
-    const char *get_inversion_label() {
-        if (type == CHORD::NONE) return "---";
-        if (type == CHORD::SEVENTH) {
-            switch (inversion) {
-                case 0: return "7  ";
-                case 1: return "6/5";
-                case 2: return "4/3";
-                case 3: return "4/2";
-                default: return "?";
-            }
-        } else {
-            switch (inversion) {
-                case 0: return "R  ";
-                case 1: return "6  ";
-                case 2: return "6/4";
-                case 3: return "R+";
-                default: return "?";
-            }
-        }
-        return "?";
-    }
-
-};
-
-// Buffer sizes for the text functions below, including the terminator.
-#define DEGREE_ROMAN_LENGTH 5
-#define CHORD_NAME_LENGTH   16
-#define PITCH_STRING_LENGTH 40
-
-class scale_identity_t {
-    public:
-
-    scale_index_t scale_number = 0;
-    int_fast8_t root_note = SCALE_ROOT_C;
-
-    private:
-    int get_interval_above_degree(int degree, int scale_steps) const {
-        if (degree < 1 || degree > PITCHES_PER_SCALE ||
-            scale_number < 0 || static_cast<size_t>(scale_number) >= NUMBER_SCALES ||
-            scales[scale_number] == nullptr) {
-            return -1;
-        }
-
-        const int root_degree = degree - 1;
-        const int target_degree = root_degree + scale_steps;
-        const scale_t &scale = *scales[scale_number];
-        return scale.valid_chromatic_pitches[target_degree % PITCHES_PER_SCALE]
-            + 12 * (target_degree / PITCHES_PER_SCALE)
-            - scale.valid_chromatic_pitches[root_degree];
-    }
-
-    public:
-    bool is_chord_major(int degree) {
-        return get_interval_above_degree(degree, 2) == 4;
-    }
-
-    bool is_chord_diminished(int degree) {
-        return get_interval_above_degree(degree, 2) == 3
-            && get_interval_above_degree(degree, 4) == 6;
-    }
-
-    // Writes to the caller's buffer, so it is safe from any core. Returns the buffer.
-    const char *get_degree_roman(chord_identity_t chord, char *buffer, size_t buffer_size) {
-        if (get_interval_above_degree(chord.degree, 2) < 0) {
-            snprintf(buffer, buffer_size, "? ");
-            return buffer;
-        }
-
-        static const char *const major_romans[PITCHES_PER_SCALE] = { "I", "II", "III", "IV", "V", "VI", "VII" };
-        static const char *const minor_romans[PITCHES_PER_SCALE] = { "i", "ii", "iii", "iv", "v", "vi", "vii" };
-        const bool is_diminished = this->is_chord_diminished(chord.degree);
-        const char *roman = this->is_chord_major(chord.degree)
-            ? major_romans[chord.degree - 1]
-            : minor_romans[chord.degree - 1];
-
-        snprintf(buffer, buffer_size, "%s%c", roman, is_diminished ? '\xF7' : ' ');
-        return buffer;
-    }
-    // Returns a static buffer: not safe to call from two cores at once.
-    const char *get_degree_roman(chord_identity_t chord) {
-        static char result[DEGREE_ROMAN_LENGTH];
-        return get_degree_roman(chord, result, sizeof(result));
-    }
-
-};
 
 
 class chord_instance_t {
@@ -410,13 +215,6 @@ SCALE operator++(SCALE& orig, int);
 SCALE& operator--(SCALE& orig);
 SCALE operator--(SCALE& orig, int);*/
 
-// todo: make use of this to replace the scale and chord variables
-struct quantise_settings_t {
-    int8_t scale_root = SCALE_ROOT_C;
-    scale_index_t scale_type = SCALE_FIRST;
-    chord_identity_t chord_identity = {CHORD::TRIAD, -1, 0};
-};
-
 void set_global_scale_identity_target(scale_identity_t *scale);
 void set_global_chord_identity_target(chord_identity_t *chord_identity);
 
@@ -430,14 +228,20 @@ int8_t get_global_chord_degree();
 
 
 chord_identity_t get_global_chord_identity();
+// The shared key and chord as they are now. Without a shared root, has_key() is false.
+harmony_t get_global_harmony();
 int8_t get_effective_chord_degree(int8_t chord_degree);
 CHORD::Type get_effective_chord_type(CHORD::Type chord_type);
 int8_t get_effective_chord_inversion(int8_t inversion);
+
+// The functions below are the older way in: each argument can be "global" (-1), and is looked up on
+// every call. New code can resolve a harmony_t once and use that (see harmony.h).
 
 // Snap upward, using the nearest lower tone at the MIDI ceiling.
 // An unresolved global root passes valid notes through.
 int8_t quantise_pitch_to_scale(int8_t pitch, int8_t root_note = SCALE_GLOBAL_ROOT, scale_index_t scale_number = SCALE_GLOBAL, bool debug = false); //, chord_identity_t chord_identity = {CHORD::TRIAD, -1, 0});
 // Search neighbouring octaves within tolerance; zero requires chord membership.
+// Moves up when two chord tones are equally near. With no chord, passes valid notes through.
 // An unresolved global root passes valid notes through.
 int8_t quantise_pitch_to_chord(int8_t pitch, int8_t quantise_to_nearest_range = 0, int8_t scale_root = SCALE_GLOBAL_ROOT, scale_index_t scale_number = SCALE_GLOBAL, chord_identity_t chord_identity = {CHORD::GLOBAL, -1, 0}, bool debug = false);
 // Get the Nth note (zero-based) of a chord, or -1 if there isn't one.
