@@ -859,6 +859,7 @@ void test_harmony_quantiser();
 void test_harmony_pentatonic();
 void test_harmony_borrowed();
 void test_chord_player_borrowed();
+void test_chord_player_play_mode();
 void test_conductor_borrowed_chord();
 void test_conductor_quantise_without_chord();
 void test_conductor_chord_offsets();
@@ -884,6 +885,7 @@ int main(int /*argc*/, char** /*argv*/) {
     RUN_TEST(test_harmony_pentatonic);
     RUN_TEST(test_harmony_borrowed);
     RUN_TEST(test_chord_player_borrowed);
+    RUN_TEST(test_chord_player_play_mode);
     RUN_TEST(test_conductor_borrowed_chord);
     RUN_TEST(test_conductor_quantise_without_chord);
     RUN_TEST(test_conductor_chord_offsets);

@@ -57,7 +57,7 @@ class ChordPlayer
         bool is_playing_topline = false;
         int8_t current_note = NOTE_OFF;
         int8_t current_bass_note = NOTE_OFF, current_topline_note = NOTE_OFF;
-        CHORD::Type last_chord = CHORD::NONE, current_chord = CHORD::NONE, selected_chord_number = CHORD::NONE;
+        CHORD::Type last_chord = CHORD::NONE, current_chord = CHORD::NONE, selected_chord_number = CHORD::TRIAD;
         int8_t inversion = 0;
 
         chord_instance_t current_chord_data;
@@ -67,7 +67,12 @@ class ChordPlayer
             int8_t velocity = MIDI_MAX_VELOCITY;
         #endif
 
-        bool quantise = false, play_chords = false;
+        // What trigger_on_for_pitch() plays for each pitch.
+        enum class play_mode_t : uint8_t {
+            NOTES,          // the pitch as it is
+            SCALE_NOTES,    // the pitch, moved to a note in this player's key
+            CHORDS          // a chord built on it, of the selected type
+        };
 
         // When a chord changes while one is playing: true stops every note and plays the new chord
         // (the original behaviour); false leaves notes that are in both chords playing, including the
@@ -107,19 +112,20 @@ class ChordPlayer
             setting.scale.root_note = this->scale_root;
             return setting.resolve(get_global_harmony());
         }
-        void set_quantise(bool quantise) {
+        void set_play_mode(play_mode_t play_mode) {
+            if (this->play_mode == play_mode)
+                return;
             trigger_off_for_pitch_because_changed(this->current_note);
-            this->quantise = quantise;
+            this->play_mode = play_mode;
+            // files from before the play mode can have no chord type, which the menu doesn't offer
+            if (
+                play_mode == play_mode_t::CHORDS
+                && this->selected_chord_number == CHORD::NONE
+            )
+                this->selected_chord_number = CHORD::TRIAD;
         }
-        bool is_quantise() {
-            return this->quantise;
-        }
-        void set_play_chords(bool play_chords) {
-            trigger_off_for_pitch_because_changed(this->current_note);
-            this->play_chords = play_chords;
-        }
-        bool is_play_chords() {
-            return this->play_chords;
+        play_mode_t get_play_mode() const {
+            return this->play_mode;
         }
 
         int8_t get_inversion() {
@@ -331,11 +337,11 @@ class ChordPlayer
 
             if (!is_valid_note(pitch))
                 return;
-            const bool will_play_chord = is_quantise() && is_play_chords() && this->selected_chord_number != CHORD::NONE;
+            const bool will_play_chord = this->play_mode == play_mode_t::CHORDS && this->selected_chord_number != CHORD::NONE;
             if (will_play_chord) {
                 // to a note that chords are built on, which might not be in the key
                 pitch = snap_pitch(pitch, this->get_harmony().chord_scale_tones());
-            } else if (this->is_quantise()) {
+            } else if (this->play_mode != play_mode_t::NOTES) {
                 pitch = snap_pitch(pitch, this->get_harmony().scale_tones());
             }
             this->current_note = pitch;
@@ -354,6 +360,8 @@ class ChordPlayer
         }
 
     private:
+        play_mode_t play_mode = play_mode_t::NOTES;
+
         // what the chord is, for the displays and last_chord_data
         void set_current_chord(const chord_notes_t &notes, int8_t root, CHORD::Type chord_number, int8_t inversion, uint8_t velocity) {
             this->current_chord_data.clear();
@@ -439,7 +447,7 @@ class ChordPlayer
 
             //menuitems->add(new ToggleControl<bool>("Debug", &this->debug));
 
-            // TODO: move scale/key and quantise items to a dedicated class that can be re-used
+            // TODO: move scale/key and play mode items to a dedicated class that can be re-used
             // TODO: make mono, fake-poly, and true-poly versions of class:-
             //          mono forces one note at a time, and doesn't offer auto-chord function?
             //          fake-poly offers auto-chord functions
@@ -454,15 +462,25 @@ class ChordPlayer
                 true
             ));
 
-            SubMenuItemBar *bar = new SubMenuItemBar("Quantise / chords");
-            bar->add(new LambdaToggleControl("Quantise",    
-                [=](bool v) -> void { this->set_quantise(v); },
-                [=]() -> bool { return this->is_quantise(); }
-            ));
-            bar->add(new LambdaToggleControl("Play chords", 
-                [=](bool v) -> void { this->set_play_chords(v); },
-                [=]() -> bool { return this->is_play_chords(); }
-            ));
+            SubMenuItemBar *bar = new SubMenuItemBar("Notes / chords");
+            LambdaSelectorControl<int8_t> *play_mode_control = new LambdaSelectorControl<int8_t>(
+                "Play",
+                [=](int8_t v) -> void { this->set_play_mode(static_cast<play_mode_t>(v)); },
+                [=]() -> int8_t { return static_cast<int8_t>(this->get_play_mode()); },
+                nullptr,
+                true
+            );
+            // the same list for every player
+            static OptionList<LambdaSelectorControl<int8_t>::option> *play_mode_options = nullptr;
+            if (play_mode_options == nullptr) {
+                play_mode_control->add_available_value(static_cast<int8_t>(play_mode_t::NOTES), "Notes");
+                play_mode_control->add_available_value(static_cast<int8_t>(play_mode_t::SCALE_NOTES), "Scale");
+                play_mode_control->add_available_value(static_cast<int8_t>(play_mode_t::CHORDS), "Chords");
+                play_mode_options = play_mode_control->get_available_values();
+            } else {
+                play_mode_control->set_available_values(play_mode_options);
+            }
+            bar->add(play_mode_control);
 
             LambdaSelectorControl<CHORD::Type> *selected_chord_control = new LambdaSelectorControl<CHORD::Type>(
                 "Chord", 
@@ -510,21 +528,35 @@ class ChordPlayer
         virtual void setup_saveable_settings() override {
             ISaveableSettingHost::setup_saveable_settings();
 
+            // The play mode is saved as the two settings that it used to be, so files work in older and newer
+            // firmware. "quantise" comes first, and "play_chords" only counts when that's on.
             register_setting(new LSaveableSetting<bool>(
                     "quantise", 
                     "ChordPlayer",
-                    &this->quantise,
-                    [=](bool v) -> void { this->set_quantise(v); },
-                    [=]() -> bool { return this->is_quantise(); }
-            ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT);  // allow quantise to be saved at scene or project level, since it's more of a performance setting than a preference setting
+                    nullptr,
+                    [=](bool v) -> void {
+                        if (!v)
+                            this->set_play_mode(play_mode_t::NOTES);
+                        else if (this->get_play_mode() == play_mode_t::NOTES)
+                            this->set_play_mode(play_mode_t::SCALE_NOTES);
+                    },
+                    [=]() -> bool { return this->get_play_mode() != play_mode_t::NOTES; }
+            ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT);  // allow the play mode to be saved at scene or project level, since it's more of a performance setting than a preference setting
 
             register_setting(new LSaveableSetting<bool>(
                     "play_chords", 
                     "ChordPlayer",
-                    &this->play_chords,
-                    [=](bool v) -> void { this->set_play_chords(v); },
-                    [=]() -> bool { return this->is_play_chords(); }
-            ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT);  // allow play_chords to be saved at scene or project level, since it's more of a performance setting than a preference setting
+                    nullptr,
+                    [=](bool v) -> void {
+                        if (this->get_play_mode() == play_mode_t::NOTES)
+                            return;
+                        if (v)
+                            this->set_play_mode(play_mode_t::CHORDS);
+                        else
+                            this->set_play_mode(play_mode_t::SCALE_NOTES);
+                    },
+                    [=]() -> bool { return this->get_play_mode() == play_mode_t::CHORDS; }
+            ), SL_SCOPE_SCENE | SL_SCOPE_CLIP | SL_SCOPE_PROJECT);
 
             register_setting(new LSaveableSetting<scale_index_t>(
                     "scale", 

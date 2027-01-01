@@ -134,6 +134,7 @@ int8_t note = quantiser.apply(61, harmony);
 
 - A `harmony_t` never holds "global" markers. `harmony_setting_t` does: it's what an output or menu keeps, and `resolve()` fills in the global parts.
 - A quantiser in chord mode uses the scale while no chord is set.
+- `ChordPlayer::set_play_mode()` chooses what `trigger_on_for_pitch()` plays: the note as it is, the nearest note in the scale, or a chord.
 - `ChordPlayer::play()` takes the notes from `chord_notes()` or `chord_on()`.
 
 ### Scales without seven notes
@@ -162,6 +163,7 @@ These have been removed. In each, `harmony` is `conductor->get_harmony()`, `get_
 | `get_quantise_pitch_chord_note(...)` for each note | `harmony.chord_notes(octave)`, or `harmony.chord_on(pitch, type, inversion)` |
 | `quantise_get_root_pitch_for_degree(degree)` | `harmony.degree_pitch(degree)` |
 | `get_effective_...()`, `get_global_scale_root()`, `get_global_scale_type()`, `get_global_chord_identity()`, `get_global_chord_degree()` | `harmony_setting_t::resolve()`, `get_global_harmony()` |
+| `ChordPlayer::set_quantise()`, `set_play_chords()` | `set_play_mode()` with `NOTES`, `SCALE_NOTES` or `CHORDS` |
 | `Conductor::quantise_to_scale()`, `quantise_to_chord()` | `conductor->get_quantiser()`, or the functions above |
 | `NoteTracker::held_note_on()`, `held_note_off()` | `press()`, `release()`, which return the note to stop |
 | `NoteTracker::is_note_held_transposed()` | `is_sounding()` |

@@ -206,12 +206,55 @@ void test_chord_player_borrowed() {
 	player.stop_chord();
 
 	notes.clear();
-	player.set_quantise(true);
-	player.set_play_chords(true);
+	player.set_play_mode(ChordPlayer::play_mode_t::CHORDS);
 	player.set_selected_chord(CHORD::GLOBAL);
 	player.trigger_on_for_pitch(8, 100, CHORD::GLOBAL, CHORD_GLOBAL_INVERSION);
 	TEST_ASSERT_TRUE(notes == (std::vector<int> { 8, 12, 15 }));
 
 	set_global_scale_identity_target(nullptr);
 	set_global_chord_identity_target(nullptr);
+}
+
+// One choice of what to play, saved as the two settings that it used to be.
+void test_chord_player_play_mode() {
+	using play_mode_t = ChordPlayer::play_mode_t;
+	scale_identity_t global_scale;      // C major
+	set_global_scale_identity_target(&global_scale);
+
+	std::vector<int> notes;
+	auto ignore = [](int8_t, int8_t, int8_t) {};
+	ChordPlayer player([&](int8_t, int8_t note, int8_t) { notes.push_back(note); }, ignore);
+	player.setup_saveable_settings();
+	auto played = [&](play_mode_t mode) {
+		notes.clear();
+		player.set_play_mode(mode);
+		player.trigger_on_for_pitch(61);
+		return notes;
+	};
+	TEST_ASSERT_TRUE(played(play_mode_t::NOTES) == (std::vector<int> { 61 }));
+	TEST_ASSERT_TRUE(played(play_mode_t::SCALE_NOTES) == (std::vector<int> { 62 }));
+	TEST_ASSERT_TRUE(played(play_mode_t::CHORDS) == (std::vector<int> { 62, 65, 69 }));
+
+	// every old pair of settings, loaded over every mode
+	const play_mode_t modes[] = { play_mode_t::NOTES, play_mode_t::SCALE_NOTES, play_mode_t::CHORDS };
+	for (play_mode_t before : modes) {
+		for (int pair = 0 ; pair < 4 ; pair++) {
+			const bool quantise = pair & 1, play_chords = pair & 2;
+			play_mode_t expected = play_mode_t::NOTES;
+			if (quantise && play_chords)
+				expected = play_mode_t::CHORDS;
+			else if (quantise)
+				expected = play_mode_t::SCALE_NOTES;
+
+			player.set_play_mode(before);
+			TEST_ASSERT_TRUE(player.settings[0].setting->parse_key_value("quantise", quantise ? "1" : "0"));
+			TEST_ASSERT_TRUE(player.settings[1].setting->parse_key_value("play_chords", play_chords ? "1" : "0"));
+			TEST_ASSERT_TRUE(player.get_play_mode() == expected);
+			const std::string first = player.settings[0].setting->get_line();
+			const std::string second = player.settings[1].setting->get_line();
+			TEST_ASSERT_EQUAL(expected != play_mode_t::NOTES, first.substr(first.find('=') + 1) != "0" && first.substr(first.find('=') + 1) != "false");
+			TEST_ASSERT_EQUAL(expected == play_mode_t::CHORDS, second.substr(second.find('=') + 1) != "0" && second.substr(second.find('=') + 1) != "false");
+		}
+	}
+	set_global_scale_identity_target(nullptr);
 }
