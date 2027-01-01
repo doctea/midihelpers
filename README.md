@@ -48,7 +48,10 @@ ChordPlayer player(
 );
 
 void setup() {
-    int8_t note = quantise_pitch_to_scale(61, SCALE_ROOT_D, 1);   // C# -> D in D Dorian
+    harmony_t d_dorian;
+    d_dorian.scale.scale_number = 1;
+    d_dorian.scale.root_note = SCALE_ROOT_D;
+    int8_t note = snap_pitch(61, d_dorian.scale_tones());         // C# -> D
 
     player.set_scale_root(SCALE_ROOT_C);
     player.set_scale(SCALE_MAJOR);
@@ -113,9 +116,9 @@ When two chord tones are equally near, the note moves up, whatever the inversion
 
 Without a configured global root, inherited quantisation passes notes through. An explicit root with no global scale type uses the major scale.
 
-### The harmony.h way
+### Using it
 
-`quantise_pitch_to_scale()`, `quantise_pitch_to_chord()` and `get_quantise_pitch_chord_note()` look up the global key and chord on every call, and give one note at a time. They still work. For new code, get the harmony once and ask it:
+Get the harmony once and ask it. `harmony.h` has no globals, no Arduino and no menus in it, so it can be used on its own:
 
 ```cpp
 const harmony_t harmony = conductor->get_harmony();     // or { { SCALE_MAJOR, SCALE_ROOT_C }, { CHORD::TRIAD, 1, 0 } }
@@ -130,8 +133,23 @@ int8_t note = quantiser.apply(61, harmony);
 ```
 
 - A `harmony_t` never holds "global" markers. `harmony_setting_t` does: it's what an output or menu keeps, and `resolve()` fills in the global parts.
-- A quantiser in chord mode uses the scale while no chord is set. So does `Conductor::quantise_to_chord()`. The older `quantise_pitch_to_chord()` passes the note through instead.
+- A quantiser in chord mode uses the scale while no chord is set.
 - `ChordPlayer::play()` takes the notes from `chord_notes()` or `chord_on()`.
+
+### Moving from the older functions
+
+These have been removed. In each, `harmony` is `conductor->get_harmony()`, `get_global_harmony()`, or a key and chord of your own; settings that can be "global" go in a `harmony_setting_t`, and `resolve()` fills them in.
+
+| Before | Now |
+|---|---|
+| `quantise_pitch_to_scale(pitch)` | `snap_pitch(pitch, harmony.scale_tones())` |
+| `quantise_pitch_to_chord(pitch, range)` | `quantiser.apply(pitch, harmony)`, with `mode` and `chord_range` set |
+| `get_quantise_pitch_chord_note(...)` for each note | `harmony.chord_notes(octave)`, or `harmony.chord_on(pitch, type, inversion)` |
+| `quantise_get_root_pitch_for_degree(degree)` | `harmony.degree_pitch(degree)` |
+| `get_effective_...()`, `get_global_scale_root()`, `get_global_scale_type()`, `get_global_chord_identity()`, `get_global_chord_degree()` | `harmony_setting_t::resolve()`, `get_global_harmony()` |
+| `Conductor::quantise_to_scale()`, `quantise_to_chord()` | `conductor->get_quantiser()`, or the functions above |
+| `NoteTracker::held_note_on()`, `held_note_off()` | `press()`, `release()`, which return the note to stop |
+| `NoteTracker::is_note_held_transposed()` | `is_sounding()` |
 
 ## Chord modulation
 

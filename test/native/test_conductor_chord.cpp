@@ -38,7 +38,7 @@ void test_conductor_chord_offsets() {
 	// a new chord arrives with its offset already added, in one change
 	conductor.set_chord_identity({ CHORD::TRIAD, 1, 1 });
 	check_chord(conductor.get_chord_identity(), 3, 1);
-	check_chord(get_global_chord_identity(), 3, 1);
+	check_chord(get_global_harmony().chord, 3, 1);
 	TEST_ASSERT_EQUAL_INT(1, conductor.get_chord_degree());
 	TEST_ASSERT_EQUAL_INT(1, notifications);
 
@@ -123,11 +123,9 @@ void test_conductor_saves_base_chord() {
 void test_conductor_quantise_without_chord() {
 	Conductor conductor;
 	conductor.set_global_quantise_mode(QUANTISE_MODE_CHORD);
-	TEST_ASSERT_EQUAL_INT(62, conductor.quantise_to_chord(61, 3));
 	TEST_ASSERT_EQUAL_INT(62, conductor.get_quantiser().apply(61, conductor.get_harmony()));
 
 	conductor.set_chord_identity({ CHORD::TRIAD, 1, 0 });
-	TEST_ASSERT_EQUAL_INT(60, conductor.quantise_to_chord(61, 3));
 	TEST_ASSERT_EQUAL_INT(60, conductor.get_quantiser().apply(61, conductor.get_harmony()));
 
 	set_global_scale_identity_target(nullptr);

@@ -218,40 +218,11 @@ SCALE operator--(SCALE& orig, int);*/
 void set_global_scale_identity_target(scale_identity_t *scale);
 void set_global_chord_identity_target(chord_identity_t *chord_identity);
 
-int8_t get_effective_scale_root(int8_t scale_root);
-scale_index_t get_effective_scale_type(scale_index_t scale_number);
-
-int8_t get_global_scale_root();
-scale_index_t get_global_scale_type();
+// Where the shared scale is kept, for menus that edit it. nullptr when there isn't one.
 scale_identity_t *get_global_scale_identity();
-int8_t get_global_chord_degree();
 
-
-chord_identity_t get_global_chord_identity();
 // The shared key and chord as they are now. Without a shared root, has_key() is false.
 harmony_t get_global_harmony();
-int8_t get_effective_chord_degree(int8_t chord_degree);
-CHORD::Type get_effective_chord_type(CHORD::Type chord_type);
-int8_t get_effective_chord_inversion(int8_t inversion);
-
-// The functions below are the older way in: each argument can be "global" (-1), and is looked up on
-// every call. New code can resolve a harmony_t once and use that (see harmony.h).
-
-// Snap upward, using the nearest lower tone at the MIDI ceiling.
-// An unresolved global root passes valid notes through.
-int8_t quantise_pitch_to_scale(int8_t pitch, int8_t root_note = SCALE_GLOBAL_ROOT, scale_index_t scale_number = SCALE_GLOBAL, bool debug = false); //, chord_identity_t chord_identity = {CHORD::TRIAD, -1, 0});
-// Search neighbouring octaves within tolerance; zero requires chord membership.
-// Moves up when two chord tones are equally near. With no chord, passes valid notes through.
-// An unresolved global root passes valid notes through.
-int8_t quantise_pitch_to_chord(int8_t pitch, int8_t quantise_to_nearest_range = 0, int8_t scale_root = SCALE_GLOBAL_ROOT, scale_index_t scale_number = SCALE_GLOBAL, chord_identity_t chord_identity = {CHORD::GLOBAL, -1, 0}, bool debug = false);
-// Get the Nth note (zero-based) of a chord, or -1 if there isn't one.
-// Inversion N raises the lowest N chord tones by an octave. With reorder_notes, notes come back
-// in ascending order, so note 0 is the bass; without it, they stay in chord-spelling order.
-int8_t get_quantise_pitch_chord_note(int8_t pitch, CHORD::Type chord_number, int8_t note_of_chord, int8_t root_note = SCALE_GLOBAL_ROOT, scale_index_t scale_number = SCALE_GLOBAL, int inversion = 0, bool reorder_notes = true,bool debug = false);
-
-// Gets the pitch for a scale degree; invalid degrees or unresolved roots return NOTE_OFF.
-int8_t quantise_get_root_pitch_for_degree(int8_t degree, int8_t root_note = SCALE_GLOBAL_ROOT, scale_index_t scale_number = SCALE_GLOBAL);
-
 
 void print_scale(int8_t root_note, scale_index_t scale_number); //, bool debug = false);
 void print_scale(int8_t root_note, scale_t scale);

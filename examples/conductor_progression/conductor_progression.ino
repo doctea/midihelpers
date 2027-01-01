@@ -45,17 +45,17 @@ void setup() {
 
     // A melody line that snaps to the current chord: the same quantising seqlib's outputs use
     // in chord mode. Each bar, the same four notes land on different chord tones.
+    quantiser_t quantiser;
+    quantiser.mode = QUANTISE_MODE_CHORD;
+    quantiser.chord_range = 12;                  // nearest chord tone within an octave
     const int8_t melody[] = { 60, 62, 65, 67 };
     for (int bar = 0; bar < 8; bar++) {
         play_chord_for_bar(bar);
         Serial.printf("bar %d:", bar);
         for (int8_t note : melody) {
-            const int8_t snapped = quantise_pitch_to_chord(
+            const int8_t snapped = quantiser.apply(
                 note,
-                12,                              // nearest chord tone within an octave
-                SCALE_ROOT_C,
-                SCALE_MAJOR,
-                get_global_chord_identity()      // the chord the Conductor holds now
+                conductor->get_harmony()         // the key and chord the Conductor holds now
             );
             Serial.printf(" %s->%s", get_note_name_c(note), get_note_name_c(snapped));
         }

@@ -280,17 +280,6 @@ void set_global_scale_identity_target(scale_identity_t *scale) {
 	global_scale_identity = scale;
 }
 
-int8_t get_global_scale_root() {
-	if (global_scale_identity!=nullptr)
-		return global_scale_identity->root_note;
-	return SCALE_GLOBAL_ROOT;
-}
-scale_index_t get_global_scale_type() {
-	if (global_scale_identity!=nullptr)
-		return global_scale_identity->scale_number;
-	return SCALE_GLOBAL;
-}
-
 scale_identity_t *get_global_scale_identity() {
 	return global_scale_identity;
 }
@@ -299,171 +288,25 @@ void set_global_chord_identity_target(chord_identity_t *chord_identity) {
 	global_chord_identity = chord_identity;
 }
 
-chord_identity_t get_global_chord_identity() {
-	if (global_chord_identity!=nullptr)
-		return *global_chord_identity;
-	return {CHORD::TRIAD, -1, 0};
-}
-
 harmony_t get_global_harmony() {
 	harmony_t harmony;
-	harmony.scale.root_note = get_global_scale_root();
-	harmony.scale.scale_number = get_effective_scale_type(SCALE_GLOBAL);
-	harmony.chord = get_global_chord_identity();
+	harmony.scale.root_note = SCALE_GLOBAL_ROOT;
+	if (global_scale_identity != nullptr)
+		harmony.scale = *global_scale_identity;
+	if (harmony.scale.scale_number == SCALE_GLOBAL)
+		harmony.scale.scale_number = SCALE_FIRST;
+	if (global_chord_identity != nullptr)
+		harmony.chord = *global_chord_identity;
 	return harmony;
 }
 
-int8_t get_global_chord_degree() {
-	if (global_chord_identity!=nullptr)
-		return global_chord_identity->degree;
-	return -1;
-}
-// Resolve -1 to the global degree. 0 means no chord; degrees above the scale are clamped to the last one.
-int8_t get_effective_chord_degree(int8_t chord_degree) {
-	if (chord_degree == -1) // CHORD_GLOBAL_DEGREE
-		chord_degree = get_global_chord_degree();
-	if (chord_degree == -1) // no global chord is set
-		return -1;
-
-	return constrain(chord_degree, 0, PITCHES_PER_SCALE);
-}
-CHORD::Type get_effective_chord_type(CHORD::Type chord_type) {
-	if (chord_type==CHORD::GLOBAL)
-		chord_type = get_global_chord_identity().type;
-	if (chord_type==CHORD::GLOBAL)
-		chord_type = CHORD::TRIAD;
-	return chord_type;
-}
-int8_t get_effective_chord_inversion(int8_t inversion) {
-	if (inversion==CHORD_GLOBAL_INVERSION)
-		return get_global_chord_identity().inversion;
-	return inversion;
-}
-  
-
-// check the passed-in root note to see if we should use global setting - return global setting if so, otherwise return passed-in root note
-int8_t get_effective_scale_root(int8_t scale_root) {
-	if (scale_root==SCALE_GLOBAL_ROOT)
-		scale_root = get_global_scale_root();
-	return scale_root;
-}
-
-// check the passed-in scale type to see if we should use global setting - return global setting if so, otherwise return passed-in scale type
-scale_index_t get_effective_scale_type(scale_index_t scale_number) {
-	if (scale_number==SCALE_GLOBAL)
-		scale_number = get_global_scale_type();
-	if (scale_number==SCALE_GLOBAL)
-		scale_number = SCALE_FIRST;
-	return scale_number;
-}
-
-// ── The older functions, on top of harmony_t ───────────────────────────
-static harmony_t resolve_harmony(
-	int8_t scale_root,
-	scale_index_t scale_number,
-	chord_identity_t chord = { CHORD::NONE, 0, 0 }
-) {
-	harmony_setting_t setting;
-	setting.scale.root_note = scale_root;
-	setting.scale.scale_number = scale_number;
-	setting.chord = chord;
-	return setting.resolve(get_global_harmony());
-}
-
-int8_t quantise_get_root_pitch_for_degree(int8_t degree, int8_t scale_root, scale_index_t scale_number) {
-	return resolve_harmony(scale_root, scale_number).degree_pitch(degree);
-}
-
-PROGMEM
-int8_t quantise_pitch_to_scale(
-	int8_t pitch, 
-	int8_t scale_root, 
-	scale_index_t scale_number, 
-	bool debug
-) {
-	// with no root anywhere, scale_tones() is every note, so the pitch comes back as it is
-	const int8_t result = snap_pitch(pitch, resolve_harmony(scale_root, scale_number).scale_tones());
-	if (debug)
-		Serial_printf("quantise_pitch_to_scale(%i) -> %i\n", pitch, result);
-	return result;
-}
-
-PROGMEM
-int8_t quantise_pitch_to_chord(
-	int8_t pitch, 
-	int8_t quantised_to_nearest_tolerance, 
-	int8_t scale_root, 
-	scale_index_t scale_number, 
-	chord_identity_t chord_identity, 
-	bool debug
-) {
-	if (!is_valid_note(pitch))
-		return NOTE_OFF;
-
-	harmony_t harmony = resolve_harmony(scale_root, scale_number, chord_identity);
-	if (harmony.scale.root_note == SCALE_GLOBAL_ROOT || harmony.chord.degree <= 0)
-		return pitch;
-	if (harmony.chord.degree > PITCHES_PER_SCALE)
-		harmony.chord.degree = PITCHES_PER_SCALE;
-
-	if (quantised_to_nearest_tolerance < 0)
-		quantised_to_nearest_tolerance = 0;
-	const int8_t result = snap_pitch(
-		pitch,
-		harmony.chord_tones(),
-		snap_t::NEAREST,
-		quantised_to_nearest_tolerance
-	);
-	if (debug)
-		Serial_printf("quantise_pitch_to_chord(%i, tolerance %i) -> %i\n", pitch, quantised_to_nearest_tolerance, result);
-	return result;
-}
-
-// find the Nth note of a given chord in a given scale
-int8_t get_quantise_pitch_chord_note(
-	int8_t chord_root, 
-	CHORD::Type chord_number, 
-	int8_t note_of_chord,   // zero-based
-	int8_t scale_root, 
-	scale_index_t scale_number, 
-	int inversion, 
-	bool reorder_notes,
-	bool debug
-) {
-	// GLOBAL (-1) and NONE (8) aren't rows of chords[], so resolve and check before indexing it
-	chord_number = get_effective_chord_type(chord_number);
-	if (chord_number < 0 || chord_number >= CHORD::NONE)
-		return NOTE_OFF;
-	if (note_of_chord < 0 || note_of_chord >= chords[chord_number].num_tones)
-		return NOTE_OFF;
-
-	const harmony_t harmony = resolve_harmony(scale_root, scale_number);
-	const int degree = harmony.degree_of(chord_root);
-	if (degree == 0)    // the root isn't in the scale
-		return NOTE_OFF;
-
-	int steps[PITCHES_PER_CHORD];
-	get_chord_steps(chord_number, inversion, steps);
-	int step = steps[note_of_chord];
-	if (!reorder_notes) {
-		// raise the same notes, but leave them in chord-spelling order
-		step = chords[chord_number].degree_number[note_of_chord];
-		if (inversion > note_of_chord)
-			step += PITCHES_PER_SCALE;
-	}
-
-	const int result = chord_root + harmony.get_interval_above_degree(degree, step);
-	if (debug)
-		Serial_printf("get_quantise_pitch_chord_note(%i, type %i, note %i) -> %i\n", chord_root, chord_number, note_of_chord, result);
-	if (result > MIDI_MAX_NOTE)
-		return NOTE_OFF;
-	return result;
-}
-
-
 void print_scale(int8_t root_note, scale_index_t scale_number) {
-	root_note = get_effective_scale_root(root_note);
-	scale_number = get_effective_scale_type(scale_number);
+	harmony_setting_t setting;
+	setting.scale.root_note = root_note;
+	setting.scale.scale_number = scale_number;
+	const harmony_t harmony = setting.resolve(get_global_harmony());
+	root_note = harmony.scale.root_note;
+	scale_number = harmony.scale.scale_number;
 	//Serial.printf("Scale %s (%i) starting at %s (%i):\t", scales[scale_number]->label, scale_number, get_note_name_c(root_note), root_note);
 	Serial_printf("Pattern %s (%s) in mode #%i (%s), starting on note %s (%i):\t",
 		scales[scale_number]->pattern->label, 
@@ -630,9 +473,13 @@ void dump_all_scales_and_chords(bool all_inversions, bool debug) {
 						chord_instance_t instance;
 						instance.set_from_chord_identity(chord, root, (scale_index_t)i);
 
-						int n;
-						for (size_t x = 0 ; x < PITCHES_PER_CHORD && ((n = get_quantise_pitch_chord_note(instance.chord_root, instance.chord.type, x, root, (scale_index_t)i, instance.chord.inversion, true, debug)) >= 0) ; x++) {
-							instance.set_pitch(x, n);
+						harmony_t harmony;
+						harmony.scale.root_note = root;
+						harmony.scale.scale_number = i;
+						harmony.chord = chord;
+						const chord_notes_t notes = harmony.chord_notes();
+						for (int x = 0 ; x < notes.count ; x++) {
+							instance.set_pitch(x, notes.notes[x]);
 						}
 
 						Serial_printf("\tChord %i:\t %s, inversion %i\t", j+1, chords[instance.chord.type].label, chord.inversion);
@@ -662,12 +509,15 @@ void dump_all_scales() {
 
 void dump_all_chords(bool all_inversions, bool debug) {
 	const unsigned int last_inversion = all_inversions ? MAX_INVERSIONS : 0;
-	Serial_printf("Outputting all chords in the current scale %s - %s...\n", get_note_name_c(get_global_scale_root()), scales[get_global_scale_type()]->label);
+	harmony_t harmony = get_global_harmony();
+	const int8_t scale_root = harmony.scale.root_note;
+	const scale_index_t scale_number = harmony.scale.scale_number;
+	Serial_printf("Outputting all chords in the current scale %s - %s...\n", get_note_name_c(scale_root), scales[scale_number]->label);
 	for (int i = 0 ; i < PITCHES_PER_SCALE ; i++) {
 		chord_identity_t chord;
 		chord.degree = i+1;
 		chord.inversion = 0;
-		Serial_printf("For scale degree %i: %s\n", i+1, get_note_name_c(scales[get_global_scale_type()]->valid_chromatic_pitches[i]));
+		Serial_printf("For scale degree %i: %s\n", i+1, get_note_name_c(scales[scale_number]->valid_chromatic_pitches[i]));
 		for (CHORD::Type t = 0 ; t < CHORD::NONE ; t++) {
 			chord.type = t;
 
@@ -675,11 +525,12 @@ void dump_all_chords(bool all_inversions, bool debug) {
 				chord.inversion = inversion;
 
 				chord_instance_t instance;
-				instance.set_from_chord_identity(chord, get_global_scale_root(), get_global_scale_type());
+				instance.set_from_chord_identity(chord, scale_root, scale_number);
 
-				int n;
-				for (size_t x = 0 ; x < PITCHES_PER_CHORD && ((n = get_quantise_pitch_chord_note(instance.chord_root, instance.chord.type, x, get_global_scale_root(), get_global_scale_type(), instance.chord.inversion, true, debug)) >= 0) ; x++) {
-					instance.set_pitch(x, n);
+				harmony.chord = chord;
+				const chord_notes_t notes = harmony.chord_notes();
+				for (int x = 0 ; x < notes.count ; x++) {
+					instance.set_pitch(x, notes.notes[x]);
 				}
 
 				Serial_printf("\tChord %i:\t %s, inversion %i\t", i+1, chords[instance.chord.type].label, chord.inversion);

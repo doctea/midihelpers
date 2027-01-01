@@ -1,5 +1,5 @@
 // Checks harmony.h: the scale tables, chords as notes, snapping, and filling in global settings.
-// test_chord_quantise.cpp checks every key and chord, through the older functions.
+// test_chord_quantise.cpp checks every key and chord.
 
 #include <vector>
 
@@ -57,7 +57,6 @@ void test_harmony_snap() {
 		harmony_t inverted = harmony;
 		inverted.chord.inversion = inversion;
 		TEST_ASSERT_EQUAL_INT(64, snap_pitch(62, inverted.chord_tones(), snap_t::NEAREST));
-		TEST_ASSERT_EQUAL_INT(64, quantise_pitch_to_chord(62, 3, SCALE_ROOT_C, SCALE_MAJOR, inverted.chord));
 	}
 	TEST_ASSERT_EQUAL_INT(NOTE_OFF, snap_pitch(62, harmony.chord_tones(), snap_t::NEAREST, 1));
 	TEST_ASSERT_EQUAL_INT(NOTE_OFF, snap_pitch(62, pitch_set_t()));

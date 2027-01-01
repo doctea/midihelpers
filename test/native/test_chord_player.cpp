@@ -136,12 +136,14 @@ void test_chord_type_bounds() {
 	TEST_ASSERT_EQUAL_STRING("---", instance.get_label());
 
 	// NONE has no notes
-	TEST_ASSERT_EQUAL_INT(NOTE_OFF, get_quantise_pitch_chord_note(60, CHORD::NONE, 0, SCALE_ROOT_C, 0));
+	const harmony_t c_major = { { SCALE_MAJOR, SCALE_ROOT_C }, { CHORD::TRIAD, 1, 0 } };
+	TEST_ASSERT_TRUE(c_major.chord_on(60, CHORD::NONE).empty());
 	// GLOBAL falls back to the global chord type, or TRIAD when there is none
-	TEST_ASSERT_EQUAL_INT(60, get_quantise_pitch_chord_note(60, CHORD::GLOBAL, 0, SCALE_ROOT_C, 0, 0, false));
-	TEST_ASSERT_EQUAL_INT(64, get_quantise_pitch_chord_note(60, CHORD::GLOBAL, 1, SCALE_ROOT_C, 0, 0, false));
-	// out-of-range note index
-	TEST_ASSERT_EQUAL_INT(-1, get_quantise_pitch_chord_note(60, CHORD::TRIAD, -1, SCALE_ROOT_C, 0));
+	CHORD::Type type = CHORD::GLOBAL;
+	int8_t inversion = CHORD_GLOBAL_INVERSION;
+	ChordPlayer::resolve_global_chord(type, inversion);
+	TEST_ASSERT_EQUAL_INT(CHORD::TRIAD, type);
+	TEST_ASSERT_EQUAL_INT(0, inversion);
 }
 
 // A player with its own key builds the whole chord in that key, root included.

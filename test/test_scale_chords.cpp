@@ -4,11 +4,8 @@
 
 #include "scales.h"
 
-static const scale_t major_scale = { "Major", nullptr, 0, { 0, 2, 4, 5, 7, 9, 11 } };
-static const scale_t minor_scale = { "Natural minor", nullptr, 0, { 0, 2, 3, 5, 7, 8, 10 } };
-static const scale_t harmonic_minor_scale = { "Harmonic minor", nullptr, 0, { 0, 2, 3, 5, 7, 8, 11 } };
-const scale_t *scales[] = { &major_scale, &minor_scale, &harmonic_minor_scale, nullptr };
-const size_t NUMBER_SCALES = sizeof(scales) / sizeof(scales[0]);
+// Ionian (major), Aeolian (natural minor) and harmonic minor
+static const scale_index_t tested_scales[] = { 0, 5, 21 };
 
 static void require(bool condition, const char *message, int degree) {
     if (!condition) {
@@ -38,7 +35,7 @@ int main() {
     chord_identity_t chord;
     int checked = 0;
     for (int scale_index = 0; scale_index < 3; ++scale_index) {
-        scale.scale_number = scale_index;
+        scale.scale_number = tested_scales[scale_index];
         for (int root = 0; root < 12; ++root) {
             scale.root_note = root;
             for (int degree = 1; degree <= PITCHES_PER_SCALE; ++degree) {
@@ -66,7 +63,7 @@ int main() {
         require(std::strcmp(scale.get_degree_roman(chord), "? ") == 0, "Invalid degree did not return placeholder", degree);
     }
 
-    const int invalid_scales[] = { -128, SCALE_GLOBAL, 3, 4, 127 };
+    const int invalid_scales[] = { -128, SCALE_GLOBAL, NUMBER_SCALE_INDEXES, 127 };
     chord.degree = 7;
     for (int scale_index : invalid_scales) {
         scale.scale_number = scale_index;

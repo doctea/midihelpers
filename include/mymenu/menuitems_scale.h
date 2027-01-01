@@ -42,6 +42,10 @@ class ScaleMenuItem : public MenuItem {
             pos.y = header(label, pos, selected, opened);
             //tft->printf("Root note %-3i => %3s\n", (int)root_note, (char*)get_note_name_c(root_note));
             if (full_display) {
+                harmony_t harmony;
+                harmony.scale.root_note = root_note;
+                harmony.scale.scale_number = scale_number;
+                const pitch_set_t scale_tones = harmony.scale_tones();
                 for (int i = 0 ; i < 24 ; i++) {
                     int note = root_note + i;
                     if (i==12)
@@ -49,7 +53,7 @@ class ScaleMenuItem : public MenuItem {
                     if (i>=12) 
                         tft->setCursor(tft->width()/2, tft->getCursorY());
 
-                    byte quantised_note = quantise_pitch_to_scale(note, root_note, scale_number);
+                    byte quantised_note = snap_pitch(note, scale_tones);
 
                     if (quantised_note != note) {
                         colours(false, BLUE);
@@ -323,9 +327,28 @@ class LambdaScaleTakeoverSelector : public LambdaSelectorControl<DataType> {
         if (!this->has_preview_scale_getter || !this->has_preview_root_getter)
             return false;
 
-        out_scale = get_effective_scale_type(this->preview_scale_getter_func());
-        out_root = get_effective_scale_root(this->preview_root_getter_func());
+        this->resolve_scale(
+            this->preview_scale_getter_func(),
+            this->preview_root_getter_func(),
+            out_scale,
+            out_root
+        );
         return out_scale>=0 && out_scale<(int)NUMBER_SCALES;
+    }
+
+    // the scale and root to show, with the global ones filled in
+    static void resolve_scale(
+        scale_index_t scale_number,
+        int8_t root,
+        scale_index_t &out_scale,
+        int8_t &out_root
+    ) {
+        harmony_setting_t setting;
+        setting.scale.scale_number = scale_number;
+        setting.scale.root_note = root;
+        const harmony_t harmony = setting.resolve(get_global_harmony());
+        out_scale = harmony.scale.scale_number;
+        out_root = harmony.scale.root_note;
     }
 
     static bool is_white_preview_key(int8_t note) {
@@ -464,7 +487,8 @@ class LambdaScaleSelector : public LambdaScaleTakeoverSelector<DataType> {
 
     virtual const char *get_label() override {
         scale_index_t scale_number = (scale_index_t)this->get_current_value();
-        scale_number = get_effective_scale_type(scale_number);
+        int8_t unused_root;
+        this->resolve_scale(scale_number, SCALE_GLOBAL_ROOT, scale_number, unused_root);
         if (scale_number!=SCALE_GLOBAL)
             return (char*)scales[scale_number]->pattern->label;
         else
@@ -479,7 +503,6 @@ class LambdaScaleSelector : public LambdaScaleTakeoverSelector<DataType> {
         if (selected == SCALE_GLOBAL)
             return "Global";
 
-        selected = get_effective_scale_type(selected);
         if (selected>=0 && selected<(int)NUMBER_SCALES && scales[selected]!=nullptr && scales[selected]->pattern!=nullptr && scales[selected]->pattern->label!=nullptr)
             return scales[selected]->pattern->label;
 
@@ -490,15 +513,18 @@ class LambdaScaleSelector : public LambdaScaleTakeoverSelector<DataType> {
         if (!this->has_preview_root_getter)
             return false;
 
-        out_root = get_effective_scale_root(this->preview_root_getter_func());
-
         scale_index_t selected_scale = SCALE_GLOBAL;
         if (display_index>=0 && this->available_values!=nullptr && display_index<(int)this->available_values->size())
             selected_scale = this->available_values->get(display_index).value;
         else if (this->has_preview_scale_getter)
             selected_scale = this->preview_scale_getter_func();
 
-        out_scale = get_effective_scale_type(selected_scale);
+        this->resolve_scale(
+            selected_scale,
+            this->preview_root_getter_func(),
+            out_scale,
+            out_root
+        );
         return out_scale>=0 && out_scale<(int)NUMBER_SCALES;
     }
 };

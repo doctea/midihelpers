@@ -255,10 +255,12 @@ class ChordPlayer
         // CHORD::GLOBAL as the chord type, or CHORD_GLOBAL_INVERSION as the inversion, means whatever the
         // conductor's chord has (as SCALE_GLOBAL does for the scale). Work out what that is now.
         static void resolve_global_chord(CHORD::Type &chord_number, int8_t &inversion) {
-            chord_number = get_effective_chord_type(chord_number);
-            inversion = get_effective_chord_inversion(inversion);
-            if (inversion < 0)
-                inversion = 0;     // the conductor has no chord
+            harmony_setting_t setting;
+            setting.chord.type = chord_number;
+            setting.chord.inversion = inversion;
+            const harmony_t harmony = setting.resolve(get_global_harmony());
+            chord_number = harmony.chord.type;
+            inversion = harmony.chord.inversion;
         }
 
         // Moves from the chord that's playing to a new one, leaving notes that are in both playing,

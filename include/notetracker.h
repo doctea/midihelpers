@@ -89,18 +89,6 @@ class NoteTracker {
       return is_valid_note(sent) && sounding_count[sent] > 0;
     }
 
-    // The older names for press() and release(). These return whether the key is held, and whether it
-    // isn't any more.
-    PROGMEM
-    bool held_note_on(int8_t note, int8_t transposed_note) {
-      this->press(note, transposed_note);
-      return is_note_held(note);
-    }
-    bool held_note_off(int8_t note) {
-      this->release(note);
-      return is_valid_note(note) && !is_note_held(note);
-    }
-
     void clear_held() {
       if (held_note_count == 0) {
         return;
@@ -152,11 +140,6 @@ class NoteTracker {
       return false;
     }
     
-    // the older name for is_sounding()
-    inline bool is_note_held_transposed(int note) {
-      return is_valid_note(note) && is_sounding(note);
-    }
-
     // if this note is held in any octave
     inline bool is_note_held_any_octave(int note) {
       if (count_held() == 0) {
@@ -174,14 +157,14 @@ class NoteTracker {
     }
 
     // check if this transposed note is held (eg for when displaying what is actually playing) in any octave
-    inline bool is_note_held_any_octave_transposed(int note) {
+    inline bool is_sounding_any_octave(int note) {
       if (count_held() == 0) {
         return false;
       }
       if (is_valid_note(note)) {
         note %= 12;
         for (uint_fast8_t i = note; i < MIDI_NUM_NOTES+12; i+=12) {
-          if (is_note_held_transposed(i)) {
+          if (is_sounding(i)) {
             return true;
           }
         }

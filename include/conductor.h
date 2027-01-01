@@ -175,11 +175,7 @@ public:
         int8_t      get_chord_inversion() const { return base_chord_identity.inversion; }
 
         int8_t      get_chord_root()      const { 
-            return quantise_get_root_pitch_for_degree(
-                global_chord_identity.degree, 
-                get_scale_root(), 
-                get_scale_type()
-            );
+            return get_harmony().degree_pitch(global_chord_identity.degree);
         }
 
         void set_chord_degree(int8_t d)        { base_chord_identity.degree    = d;   refresh_global_chord(); }
@@ -224,19 +220,6 @@ public:
             quantiser_t quantiser;
             quantiser.mode = global_quantise_mode;
             return quantiser;
-        }
-
-        // Convenience: quantise a pitch to the current global scale
-        int8_t quantise_to_scale(int8_t pitch) const {
-            return snap_pitch(pitch, get_harmony().scale_tones());
-        }
-
-        // Convenience: quantise a pitch to the current global chord, or to the scale when no chord is set
-        int8_t quantise_to_chord(int8_t pitch, int8_t range = 0) const {
-            quantiser_t quantiser;
-            quantiser.mode = QUANTISE_MODE_CHORD;
-            quantiser.chord_range = range;
-            return quantiser.apply(pitch, get_harmony());
         }
     #endif // ENABLE_SCALES
 
