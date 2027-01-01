@@ -125,6 +125,10 @@ void Conductor::make_menu_items(Menu *menu, conductor_menu_options_t options) {
                 [=]() -> int8_t { return conductor->get_chord_inversion(); },
                 false, true, true
             );
+            global_chord_bar->add_borrowed_control(
+                [=](scale_index_t scale) -> void { conductor->set_chord_borrowed_scale(scale); },
+                [=]() -> scale_index_t { return conductor->get_chord_borrowed_scale(); }
+            );
             // global_chord_bar->add(new LambdaToggleControl("Quantise",
             //     [=](bool v) -> void { conductor->set_global_quantise_chord_on(v); },
             //     [=]() -> bool { return conductor->is_global_quantise_chord_on(); }

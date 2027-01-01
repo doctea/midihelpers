@@ -21,6 +21,7 @@ Used by [Penfield](https://github.com/doctea/usb_midi_clocker), [Microlidian](ht
 | **Tap tempo** | `taptempo.h` | `ENABLE_TAPTEMPO` |
 | **Scales and keys.** 35 scales (every mode of major, melodic minor, harmonic major, harmonic minor and double harmonic), quantise to scale, scale degrees, roman numerals | `scales.h` | `ENABLE_SCALES` |
 | **Chords.** Triad, sus2, sus4, 7th, 9th and octave stacks, built on any scale degree, with inversions; quantise to chord with a tolerance | `scales.h` | `ENABLE_SCALES` |
+| **Harmony values.** A key and chord as one plain value: its scale tones, chord notes and degrees, and quantisers to apply to it. No Arduino code, globals or heap, so it suits small chips too | `harmony.h` | always |
 | **ChordPlayer.** Plays chords to your note callbacks, with separate bass and top-line outputs, and can keep shared notes held across chord changes | `chord_player.h` | `ENABLE_SCALES` |
 | **Conductor.** One shared BPM, time signature, key, scale and current chord, with change callbacks, menu pages, save/load and modulatable chord type, degree and inversion | `conductor.h` | `ENABLE_SCALES`; `ENABLE_PARAMETERS` for modulation |
 | **Harmony walk.** A 420-step path through every root and scale, one semitone change per step, as a modulatable parameter | `harmony_walk_parameter.h` | `ENABLE_SCALES` + [parameters](https://github.com/doctea/parameters) |
@@ -47,7 +48,10 @@ ChordPlayer player(
 );
 
 void setup() {
-    int8_t note = quantise_pitch_to_scale(61, SCALE_ROOT_D, 1);   // C# -> D in D Dorian
+    harmony_t d_dorian;
+    d_dorian.scale.scale_number = 1;
+    d_dorian.scale.root_note = SCALE_ROOT_D;
+    int8_t note = snap_pitch(61, d_dorian.scale_tones());         // C# -> D
 
     player.set_scale_root(SCALE_ROOT_C);
     player.set_scale(SCALE_MAJOR);
@@ -108,7 +112,61 @@ Chord quantisation searches both neighbouring octaves for the nearest chord tone
 
 Chord inversion N raises the lowest N chord tones by an octave. Notes are returned lowest first, so note 0 is the bass: C major is C E G, then E G C, then G C E.
 
+When two chord tones are equally near, the note moves up, whatever the inversion.
+
 Without a configured global root, inherited quantisation passes notes through. An explicit root with no global scale type uses the major scale.
+
+### Using it
+
+Get the harmony once and ask it. `harmony.h` has no globals, no Arduino and no menus in it, so it can be used on its own:
+
+```cpp
+const harmony_t harmony = conductor->get_harmony();     // or { { SCALE_MAJOR, SCALE_ROOT_C }, { CHORD::TRIAD, 1, 0 } }
+
+for (int8_t note : harmony.chord_notes(4)) { /* every note of the chord, lowest first */ }
+bool in_key = harmony.scale_tones().contains(61);
+int8_t snapped = snap_pitch(61, harmony.chord_tones(), snap_t::NEAREST, 3);
+
+quantiser_t quantiser;                                  // one per output or CV channel
+quantiser.mode = QUANTISE_MODE_CHORD;
+int8_t note = quantiser.apply(61, harmony);
+```
+
+- A `harmony_t` never holds "global" markers. `harmony_setting_t` does: it's what an output or menu keeps, and `resolve()` fills in the global parts.
+- A quantiser in chord mode uses the scale while no chord is set.
+- `ChordPlayer::set_play_mode()` chooses what `trigger_on_for_pitch()` plays: the note as it is, the nearest note in the scale, or a chord.
+- `ChordPlayer::play()` takes the notes from `chord_notes()` or `chord_on()`.
+
+### Scales without seven notes
+
+Scales 35 to 40 are chromatic, major pentatonic, minor pentatonic, blues, whole tone and diminished (half-whole). Notes are quantised to the scale's own notes. Chords need a seven-note scale, so they come from a related one: major for chromatic and major pentatonic, natural minor for minor pentatonic and blues, lydian dominant for whole tone, and mixolydian flat 2 for diminished. So a chord can hold notes that the scale doesn't.
+
+- `scale_tones()`, `scale_note()` and `scale_note_count()` are the scale's own notes.
+- `chord_scale_tones()`, `degree_pitch()` and `chord_notes()` use the seven-note scale.
+
+These scales aren't on the harmony walk.
+
+### Borrowed chords
+
+A chord can come from another scale on the key's root. Set its `borrowed_scale`: in C major, degree 4 borrowed from Aeolian is F minor, and degree 6 is A flat. The key doesn't change, so `scale_tones()` and scale quantising stay in C major while `chord_notes()` and chord quantising follow the borrowed chord.
+
+The Arranger saves it per chord. In its chord rows, press select past the inversion to choose the scale; a `'` after the degree marks a borrowed chord.
+
+### Moving from the older functions
+
+These have been removed. In each, `harmony` is `conductor->get_harmony()`, `get_global_harmony()`, or a key and chord of your own; settings that can be "global" go in a `harmony_setting_t`, and `resolve()` fills them in.
+
+| Before | Now |
+|---|---|
+| `quantise_pitch_to_scale(pitch)` | `snap_pitch(pitch, harmony.scale_tones())` |
+| `quantise_pitch_to_chord(pitch, range)` | `quantiser.apply(pitch, harmony)`, with `mode` and `chord_range` set |
+| `get_quantise_pitch_chord_note(...)` for each note | `harmony.chord_notes(octave)`, or `harmony.chord_on(pitch, type, inversion)` |
+| `quantise_get_root_pitch_for_degree(degree)` | `harmony.degree_pitch(degree)` |
+| `get_effective_...()`, `get_global_scale_root()`, `get_global_scale_type()`, `get_global_chord_identity()`, `get_global_chord_degree()` | `harmony_setting_t::resolve()`, `get_global_harmony()` |
+| `ChordPlayer::set_quantise()`, `set_play_chords()` | `set_play_mode()` with `NOTES`, `SCALE_NOTES` or `CHORDS` |
+| `Conductor::quantise_to_scale()`, `quantise_to_chord()` | `conductor->get_quantiser()`, or the functions above |
+| `NoteTracker::held_note_on()`, `held_note_off()` | `press()`, `release()`, which return the note to stop |
+| `NoteTracker::is_note_held_transposed()` | `is_sounding()` |
 
 ## Chord modulation
 
@@ -172,6 +230,7 @@ These are host checks, not proof of hardware behaviour. The native build also ne
 | `platformio.ini` | Defines the `native` env and builds the real quantisation sources |
 | `test/native/arranger_test_stubs.cpp` | Global variable definitions needed by saveloadlib and bpm.h |
 | `test/native/test_quantisation.cpp` | Registers the shared standalone quantisation regressions |
+| `test/native/test_harmony.cpp` | Checks `harmony.h`: the scale tables, chords as notes, snapping, global settings and quantisers |
 | `test/native/test_chord_player.cpp` | Plays inverted chords through the real `ChordPlayer` and checks its note, bass and topline callbacks |
 | `test/native/test_conductor_chord.cpp` | Checks the conductor's global chord, its degree and inversion offsets, and that only the base chord is saved |
 | `test/test_chord_quantise.cpp` | Scale/chord regression cases and independent reference calculations |

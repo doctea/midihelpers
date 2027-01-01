@@ -20,13 +20,13 @@
 // Interaction:
 //   open (select from menu) → enter edit mode, active field = DEGREE (left bar)
 //   knob left / right       → adjust active field value (committed immediately)
-//   button_select           → cycle active field across all fields (3 or 6)
+//   button_select           → cycle active field across all fields: degree, type, inversion, borrowed from
 //   button_back             → returns false → menu closes this item
 class ChordBarMenuItem : public MenuItem {
 public:
     enum Field : uint8_t {
-        FIELD_DEGREE   = 0, FIELD_TYPE   = 1, FIELD_INVERSION   = 2,
-        FIELD_R_DEGREE = 3, FIELD_R_TYPE = 4, FIELD_R_INVERSION = 5
+        FIELD_DEGREE   = 0, FIELD_TYPE   = 1, FIELD_INVERSION   = 2, FIELD_BORROWED   = 3,
+        FIELD_R_DEGREE = 4, FIELD_R_TYPE = 5, FIELD_R_INVERSION = 6, FIELD_R_BORROWED = 7
     };
 
     // Left (or only) bar
@@ -45,6 +45,12 @@ public:
     vl::Func<void(int8_t)>      r_inversion_setter;
     vl::Func<int8_t()>          r_inversion_getter;
 
+    // The scale that each chord is borrowed from (see chord_identity_t::borrowed_scale). Optional.
+    vl::Func<void(scale_index_t)> borrowed_setter;
+    vl::Func<scale_index_t()>     borrowed_getter;
+    vl::Func<void(scale_index_t)> r_borrowed_setter;
+    vl::Func<scale_index_t()>     r_borrowed_getter;
+
     int8_t  my_section;
     int8_t  my_bar;
     int8_t  my_r_bar = -1;   // -1 means single-column mode
@@ -54,7 +60,40 @@ public:
     Field active_field = FIELD_DEGREE;
 
     uint8_t field_count() const {
-        return (my_r_bar >= 0 && (bool)r_degree_getter) ? 6 : 3;
+        return (my_r_bar >= 0 && (bool)r_degree_getter) ? 8 : 4;
+    }
+
+    void set_borrowed_funcs(
+        vl::Func<void(scale_index_t)> setter,
+        vl::Func<scale_index_t()>     getter
+    ) {
+        borrowed_setter = setter;
+        borrowed_getter = getter;
+    }
+    void set_right_borrowed_funcs(
+        vl::Func<void(scale_index_t)> setter,
+        vl::Func<scale_index_t()>     getter
+    ) {
+        r_borrowed_setter = setter;
+        r_borrowed_getter = getter;
+    }
+
+    bool is_field_available(Field field) const {
+        if (field == FIELD_BORROWED)
+            return (bool)borrowed_getter;
+        if (field == FIELD_R_BORROWED)
+            return (bool)r_borrowed_getter;
+        return true;
+    }
+
+    // "own", then the seven-note scales
+    static scale_index_t step_borrowed_scale(scale_index_t scale, int direction) {
+        int next = scale + direction;
+        if (next < SCALE_GLOBAL)
+            next = NUMBER_SCALE_MODES - 1;
+        if (next >= NUMBER_SCALE_MODES)
+            next = SCALE_GLOBAL;
+        return next;
     }
 
     // Single-column constructor
@@ -121,7 +160,9 @@ public:
     virtual bool is_openable() override { return true; }
 
     virtual bool button_select() override {
-        active_field = (Field)((active_field + 1) % field_count());
+        do {
+            active_field = (Field)((active_field + 1) % field_count());
+        } while (!is_field_available(active_field));
         return false;   // stay open
     }
 
@@ -167,6 +208,12 @@ public:
                 r_inversion_setter(v);
                 break;
             }
+            case FIELD_BORROWED:
+                borrowed_setter(step_borrowed_scale(borrowed_getter(), -1));
+                break;
+            case FIELD_R_BORROWED:
+                r_borrowed_setter(step_borrowed_scale(r_borrowed_getter(), -1));
+                break;
             default: break;
         }
         return true;
@@ -210,6 +257,12 @@ public:
                 r_inversion_setter(v);
                 break;
             }
+            case FIELD_BORROWED:
+                borrowed_setter(step_borrowed_scale(borrowed_getter(), 1));
+                break;
+            case FIELD_R_BORROWED:
+                r_borrowed_setter(step_borrowed_scale(r_borrowed_getter(), 1));
+                break;
             default: break;
         }
         return true;
@@ -262,13 +315,38 @@ public:
                    my_section == *current_section && bar == *current_bar;
         };
 
+        // The scale's name needs the whole row, so show only that while it's being chosen
+        if (opened && (active_field == FIELD_BORROWED || active_field == FIELD_R_BORROWED)) {
+            const bool right = active_field == FIELD_R_BORROWED;
+            scale_index_t scale = SCALE_GLOBAL;
+            if (right)
+                scale = r_borrowed_getter();
+            else
+                scale = borrowed_getter();
+            const char *scale_label = "own key";
+            if (scale >= 0 && scale < (int)NUMBER_SCALES)
+                scale_label = scales[scale]->label;
+            char row[21];
+            snprintf(row, sizeof(row), "%d from %s", (int)(right ? my_r_bar : my_bar), scale_label);
+            tft->setTextColor(GREEN, default_bg);
+            tft->printf("%-20s", row);
+            colours(selected || opened);
+            tft->setTextWrap(wrap_was);
+            return tft->getCursorY();
+        }
+
+        // after the degree: a mark if the chord is borrowed
+        auto is_borrowed = [](vl::Func<scale_index_t()> &getter) -> bool {
+            return (bool)getter && getter() >= 0;
+        };
+
         // Padded type string (always 5 chars + space)
         char type_buf[7];
 
         // --- left bar ---
         fcol(FIELD_DEGREE);
         tft->print(format_degree(degree_getter()));
-        tft->print(" ");
+        tft->print(is_borrowed(borrowed_getter) ? "'" : " ");
         fcol(FIELD_TYPE);
         snprintf(type_buf, sizeof(type_buf), "%-5s ", format_type(type_getter()));
         tft->print(type_buf);
@@ -284,7 +362,7 @@ public:
             // --- right bar ---
             fcol(FIELD_R_DEGREE);
             tft->print(format_degree(r_degree_getter()));
-            tft->print(" ");
+            tft->print(is_borrowed(r_borrowed_getter) ? "'" : " ");
             fcol(FIELD_R_TYPE);
             snprintf(type_buf, sizeof(type_buf), "%-5s ", format_type(r_type_getter()));
             tft->print(type_buf);

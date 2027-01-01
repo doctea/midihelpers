@@ -6,78 +6,87 @@
 
 #include <util/atomic.h>
 
-#define DYNAMIC_ALLOC
-
-
-// class to track notes that are currently playing and to transpose them for quantisation
+// Tracks which keys are held and which note each one was sent as, so that the right note can be
+// stopped later, whatever has happened to the key, chord or octave since. Two keys can be sent as the
+// same note; it keeps sounding until both are let go:
+//
+//   if (!tracker.is_sounding(sent)) send_note_on(sent);
+//   tracker.press(key, sent);
+//   ...
+//   const int8_t finished = tracker.release(key);
+//   if (is_valid_note(finished)) send_note_off(finished);
 class NoteTracker {
   struct tracked_note_t {
     int8_t refcount = 0;
-    int8_t transposed_note = -1;
+    int8_t transposed_note = NOTE_OFF;
   };
 
   int16_t held_note_count = 0;
 
-  public:
-    #ifdef DYNAMIC_ALLOC
-      tracked_note_t *held_notes = nullptr;
-      bool *held_notes_transposed = nullptr;
-    #else
-      tracked_note_t held_notes[MIDI_NUM_NOTES] = {{0, -1}};
-      bool held_notes_transposed[MIDI_NUM_NOTES] = {false};
-    #endif
+  tracked_note_t *held_notes = nullptr;     // by key
+  uint8_t *sounding_count = nullptr;        // by sent note: how many keys are sending it
 
+  // a key stops sending its note; returns the note if no other key is sending it
+  int8_t drop_sent_note(int8_t sent) {
+    if (!is_valid_note(sent) || sounding_count[sent] == 0)
+      return NOTE_OFF;
+    sounding_count[sent]--;
+    if (sounding_count[sent] > 0)
+      return NOTE_OFF;
+    return sent;
+  }
+
+  public:
     bool debug = false;
 
     NoteTracker() {
-      #ifdef DYNAMIC_ALLOC
-        held_notes = (tracked_note_t*)calloc(MIDI_NUM_NOTES, sizeof(tracked_note_t));
-        held_notes_transposed = (bool*)calloc(MIDI_NUM_NOTES, sizeof(bool));
-        for (uint_fast8_t i = 0; i < MIDI_NUM_NOTES; i++) {
-          held_notes[i].refcount = 0;
-          held_notes[i].transposed_note = -1;
-          held_notes_transposed[i] = false;
-        }
-      #endif
+      held_notes = (tracked_note_t*)calloc(MIDI_NUM_NOTES, sizeof(tracked_note_t));
+      sounding_count = (uint8_t*)calloc(MIDI_NUM_NOTES, sizeof(uint8_t));
+      for (uint_fast8_t i = 0; i < MIDI_NUM_NOTES; i++)
+        held_notes[i].transposed_note = NOTE_OFF;
     }
 
-    // track a note being held, with the actual incoming note ('note') and the note it was transposed to ('transposed_note')
-    PROGMEM
-    bool held_note_on(int8_t note, int8_t transposed_note) {
-      if (is_valid_note(note)) {
-        held_notes[note].refcount++;
-        held_notes[note].transposed_note = transposed_note;
-        held_notes_transposed[transposed_note] = true;
-        held_note_count++; 
-        return held_notes[note].refcount > 0;
+    // A key went down and was sent as this note (NOTE_OFF if nothing was sent).
+    // If the key was already down as a different note, returns that one when nothing else is sending it,
+    // so that it can be stopped; otherwise NOTE_OFF.
+    int8_t press(int8_t note, int8_t sent) {
+      if (!is_valid_note(note))
+        return NOTE_OFF;
+
+      tracked_note_t &key = held_notes[note];
+      int8_t finished = NOTE_OFF;
+      const bool is_new_note = key.refcount == 0 || key.transposed_note != sent;
+      if (is_new_note) {
+        if (key.refcount > 0)
+          finished = drop_sent_note(key.transposed_note);
+        key.transposed_note = sent;
+        if (is_valid_note(sent))
+          sounding_count[sent]++;
       }
-      return false;
+      key.refcount++;
+      held_note_count++;
+      return finished;
     }
 
-    bool held_note_off(int8_t note) {
-      if (is_valid_note(note)) {
-        // not held: leave the count alone, or it could reach zero while other notes are still held
-        if (held_notes[note].refcount <= 0)
-          return true;
-        held_note_count--;
-        if (held_note_count < 0) {
-          held_note_count = 0;
-        }
-        held_notes[note].refcount--;
-        if (held_notes[note].refcount < 0) {
-          held_notes[note].refcount = 0;
-        }
-        /*held_notes[note]--;
-        if (held_notes[note] < 0)
-          held_notes[note] = 0;*/
-        
-        if (held_notes[note].refcount==0) {
-          held_notes_transposed[held_notes[note].transposed_note] = false;
-          held_notes[note].transposed_note = NOTE_OFF;
-        }
-        return held_notes[note].refcount == 0;
-      }
-      return false;
+    // A key came up. Returns the note to stop, or NOTE_OFF if it's still held or another key is sending
+    // the same note.
+    int8_t release(int8_t note) {
+      if (!is_note_held(note))
+        return NOTE_OFF;
+
+      tracked_note_t &key = held_notes[note];
+      held_note_count--;
+      key.refcount--;
+      if (key.refcount > 0)
+        return NOTE_OFF;
+      const int8_t sent = key.transposed_note;
+      key.transposed_note = NOTE_OFF;
+      return drop_sent_note(sent);
+    }
+
+    // is any held key being sent as this note?
+    bool is_sounding(int8_t sent) const {
+      return is_valid_note(sent) && sounding_count[sent] > 0;
     }
 
     void clear_held() {
@@ -87,6 +96,7 @@ class NoteTracker {
       for (uint_fast8_t i = 0; i < MIDI_NUM_NOTES; i++) {
         held_notes[i].transposed_note = NOTE_OFF;
         held_notes[i].refcount = 0;
+        sounding_count[i] = 0;
       }
       held_note_count = 0;
     }
@@ -130,19 +140,6 @@ class NoteTracker {
       return false;
     }
     
-    //PROGMEM
-    // if this note is held, was it transposed to a different note?
-    inline bool is_note_held_transposed(int note) {
-      if (count_held() == 0) {
-        return false;
-      }
-      if (is_valid_note(note)) {
-        //return held_notes[note].transposed_note != -1; // todo: hmm this appears to work but i'm not sure how it can do so, as it's not checking the correct transposed note..
-        return held_notes_transposed[note];
-      }
-      return false;
-    }
-
     // if this note is held in any octave
     inline bool is_note_held_any_octave(int note) {
       if (count_held() == 0) {
@@ -160,14 +157,14 @@ class NoteTracker {
     }
 
     // check if this transposed note is held (eg for when displaying what is actually playing) in any octave
-    inline bool is_note_held_any_octave_transposed(int note) {
+    inline bool is_sounding_any_octave(int note) {
       if (count_held() == 0) {
         return false;
       }
       if (is_valid_note(note)) {
         note %= 12;
         for (uint_fast8_t i = note; i < MIDI_NUM_NOTES+12; i+=12) {
-          if (is_note_held_transposed(i)) {
+          if (is_sounding(i)) {
             return true;
           }
         }

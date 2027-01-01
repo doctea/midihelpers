@@ -38,7 +38,7 @@ void test_conductor_chord_offsets() {
 	// a new chord arrives with its offset already added, in one change
 	conductor.set_chord_identity({ CHORD::TRIAD, 1, 1 });
 	check_chord(conductor.get_chord_identity(), 3, 1);
-	check_chord(get_global_chord_identity(), 3, 1);
+	check_chord(get_global_harmony().chord, 3, 1);
 	TEST_ASSERT_EQUAL_INT(1, conductor.get_chord_degree());
 	TEST_ASSERT_EQUAL_INT(1, notifications);
 
@@ -114,6 +114,45 @@ void test_conductor_saves_base_chord() {
 		}
 	}
 	TEST_ASSERT_EQUAL_INT(6, chord_settings);
+
+	set_global_scale_identity_target(nullptr);
+	set_global_chord_identity_target(nullptr);
+}
+
+// Chord mode uses the scale until there's a chord.
+void test_conductor_quantise_without_chord() {
+	Conductor conductor;
+	conductor.set_global_quantise_mode(QUANTISE_MODE_CHORD);
+	TEST_ASSERT_EQUAL_INT(62, conductor.get_quantiser().apply(61, conductor.get_harmony()));
+
+	conductor.set_chord_identity({ CHORD::TRIAD, 1, 0 });
+	TEST_ASSERT_EQUAL_INT(60, conductor.get_quantiser().apply(61, conductor.get_harmony()));
+
+	set_global_scale_identity_target(nullptr);
+	set_global_chord_identity_target(nullptr);
+}
+
+// Saved with the chord; loading a chord from an older file, without it, means not borrowed.
+void test_conductor_borrowed_chord() {
+	Conductor conductor;
+	conductor.setup_saveable_settings();
+	conductor.set_chord_identity({ CHORD::TRIAD, 6, 0, 5 });
+	TEST_ASSERT_EQUAL_INT(8, conductor.get_chord_root());
+
+	int degree = -1, borrowed = -1;
+	for (int index = 0; index < conductor.setting_count; ++index) {
+		const char *line = conductor.settings[index].setting->get_line();
+		if (std::strstr(line, "Global chord degree="))
+			degree = index;
+		if (std::strstr(line, "Global chord borrowed from=5"))
+			borrowed = index;
+	}
+	TEST_ASSERT_TRUE(degree >= 0);
+	TEST_ASSERT_TRUE(borrowed > degree);
+	conductor.settings[degree].setting->parse_key_value("Global chord degree", "6");
+	TEST_ASSERT_EQUAL_INT(9, conductor.get_chord_root());
+	conductor.settings[borrowed].setting->parse_key_value("Global chord borrowed from", "5");
+	TEST_ASSERT_EQUAL_INT(8, conductor.get_chord_root());
 
 	set_global_scale_identity_target(nullptr);
 	set_global_chord_identity_target(nullptr);

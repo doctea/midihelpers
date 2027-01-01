@@ -119,6 +119,8 @@ playlist_t* get_default_playlist();
 // Format: 3 hex-byte pairs per chord (degree, type, inversion) × CHORDS_PER_SECTION
 // e.g. "010002050001..." = chord0{degree=1,type=0,inversion=0}, chord1{degree=2,type=5,inversion=0}, ...
 // degree is offset by +1 so that -1 (use global) maps to 0x00.
+// If any of the chords are borrowed, a comma and one more byte per chord follow: the scale that it's borrowed
+// from, +1. Older firmware stops reading before the comma.
 class SaveableSectionGridSetting : public SaveableSettingBase {
 public:
     chord_identity_t* grid;
@@ -137,6 +139,16 @@ public:
             uint8_t v = (uint8_t)(grid[i].inversion + 1); // offset for potential negatives
             pos += snprintf(linebuf + pos, SL_MAX_LINE - pos, "%02x%02x%02x", d, t, v);
         }
+        bool any_borrowed = false;
+        for (int i = 0; i < CHORDS_PER_SECTION; i++) {
+            if (grid[i].is_borrowed())
+                any_borrowed = true;
+        }
+        if (any_borrowed && pos < SL_MAX_LINE - 2 * CHORDS_PER_SECTION - 2) {
+            linebuf[pos++] = ',';
+            for (int i = 0; i < CHORDS_PER_SECTION; i++)
+                pos += snprintf(linebuf + pos, SL_MAX_LINE - pos, "%02x", (uint8_t)(grid[i].borrowed_scale + 1));
+        }
         linebuf[pos] = '\0';
         return linebuf;
     }
@@ -154,6 +166,20 @@ public:
             grid[i].type = (CHORD::Type)strtol(hex, nullptr, 16);
             hex[0] = value[base+4]; hex[1] = value[base+5];
             grid[i].inversion = (int8_t)(strtol(hex, nullptr, 16) - 1);
+        }
+
+        const char *borrowed = strchr(value, ',');
+        if (borrowed != nullptr)
+            borrowed++;
+        for (int i = 0; i < CHORDS_PER_SECTION; i++) {
+            grid[i].borrowed_scale = SCALE_GLOBAL;
+            if (borrowed == nullptr || !borrowed[0] || !borrowed[1])
+                continue;
+            const char hex[3] = { borrowed[0], borrowed[1], 0 };
+            const long scale = strtol(hex, nullptr, 16) - 1;
+            if (scale >= 0 && scale < NUMBER_SCALE_INDEXES)
+                grid[i].borrowed_scale = (scale_index_t)scale;
+            borrowed += 2;
         }
         return true;
     }
@@ -764,6 +790,7 @@ public:
 
             chord_identity_t &chord = sec.grid[i];
             chord.degree = degree;
+            chord.borrowed_scale = SCALE_GLOBAL;
             const long type_roll = random(0, 10);
             if (type_roll < 7)
                 chord.type = CHORD::TRIAD;
